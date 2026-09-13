@@ -442,15 +442,17 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         private final Path root;
         private final String archiveName;
         private final String mappedName;
+        private final PathUse use;
         private int suffixLength;
         private boolean reachedRoot;
         private Path ancestorAlias;
 
         /** The suffix starts after any trusted spelling of the configured extraction directory. */
-        private TraversalCheck(Path root, String archiveName, String mappedName, int suffixLength) {
+        private TraversalCheck(Path root, String archiveName, String mappedName, PathUse use, int suffixLength) {
             this.root = root;
             this.archiveName = archiveName;
             this.mappedName = mappedName;
+            this.use = use;
             this.suffixLength = suffixLength;
         }
 
@@ -489,19 +491,22 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
 
         /** Reports the intermediate link along with both spellings of the entry. */
         private ArchiverException rejected(Path link) {
-            return new ArchiverException("Cannot extract entry '" + archiveName + "': destination '" + mappedName
+            String role = use == PathUse.HARD_LINK_TARGET ? "hard-link target" : "destination";
+            return new ArchiverException("Cannot extract entry '" + archiveName + "': " + role + " '" + mappedName
                     + "' traverses symbolic link '" + link + "'");
         }
     }
 
     /** Determines how to handle a symbolic link or Windows reparse point at the final component. */
-    private enum PathUse {
+    protected enum PathUse {
         /** Follow the configured extraction root to its physical location. */
         ROOT,
         /** Preserve a final symbolic link for validation and allow a junction to an existing directory. */
         DIRECTORY_ENTRY,
         /** Preserve a final symbolic link for validation and reject a redirected Windows reparse point. */
-        OTHER_ENTRY
+        OTHER_ENTRY,
+        /** Preserve the final component for hard-link target type checks and identify it in traversal errors. */
+        HARD_LINK_TARGET
     }
 
     /**
@@ -544,7 +549,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
      * @throws ArchiverException if the name is invalid, the destination is outside the root, the reader rejects
      *         an intermediate symbolic link, or the entry would replace a redirected Windows reparse point
      */
-    private Path resolveExtractionPath(File directory, String name, PathUse use, String archiveName)
+    protected final Path resolveExtractionPath(File directory, String name, PathUse use, String archiveName)
             throws IOException {
         Path root = resolveExtractionRoot(directory);
         Path entry = mappedEntryPath(name);
@@ -555,7 +560,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         if (rejectIntermediateSymlinks()) {
             int prefix =
                     rooted ? trustedRootPrefixLength(path, directory.toPath().toAbsolutePath()) : 0;
-            check = new TraversalCheck(root, archiveName, name, path.getNameCount() - prefix);
+            check = new TraversalCheck(root, archiveName, name, use, path.getNameCount() - prefix);
         }
         Path destination = resolvePath(rooted ? path.getRoot() : root, path, use, check);
         if (!destination.startsWith(root)) {
