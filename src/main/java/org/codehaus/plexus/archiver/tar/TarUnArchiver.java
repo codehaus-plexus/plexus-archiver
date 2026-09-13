@@ -21,10 +21,18 @@ import javax.inject.Named;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Enumeration;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream;
 import org.apache.commons.compress.compressors.snappy.FramedSnappyCompressorInputStream;
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream;
@@ -59,9 +67,9 @@ public class TarUnArchiver extends AbstractUnArchiver {
     /**
      * Controls rejection of intermediate symbolic links in selected, mapped extraction paths.
      * The default is {@code false}, allowing contained directory symlinks as GNU tar does.
-     * When enabled, destinations are checked before overwrite decisions or filesystem changes.
-     * An offending entry throws {@link ArchiverException}, leaving earlier extracted entries in place.
-     * The configured destination directory is trusted, and symbolic-link entries remain allowed.
+     * When enabled, both destinations and hard-link targets are checked before overwrite decisions;
+     * an offending entry throws {@link ArchiverException}, leaving earlier extracted entries in place.
+     * The configured destination directory is trusted, and ordinary symbolic-link entries remain allowed.
      * Existing destination-containment checks apply with either setting.
      *
      * @param failOnSymlinkTraversal whether intermediate symbolic links cause extraction to fail
@@ -122,34 +130,131 @@ public class TarUnArchiver extends AbstractUnArchiver {
         execute(new File(path), getDestDirectory(), getFileMappers());
     }
 
+    /** Extracts each selected member as it arrives, resolving links only against earlier members. */
     protected void execute(File sourceFile, File destDirectory, FileMapper[] fileMappers) throws ArchiverException {
-        try {
-            getLogger().info("Expanding: " + sourceFile + " into " + destDirectory);
-            TarFile tarFile = new TarFile(sourceFile);
-            try (TarArchiveInputStream tis = new TarArchiveInputStream(
-                    decompress(compression, sourceFile, bufferedInputStream(fileInputStream(sourceFile))))) {
-                TarArchiveEntry te;
-                while ((te = tis.getNextEntry()) != null) {
-                    TarResource fileInfo = new TarResource(tarFile, te);
-                    if (isSelected(te.getName(), fileInfo)) {
-                        final String symlinkDestination = te.isSymbolicLink() ? te.getLinkName() : null;
+        getLogger().info("Expanding: " + sourceFile + " into " + destDirectory);
+        try (TarFile archive = newTarFile(sourceFile)) {
+            Map<TarArchiveEntry, String> mappedNames = new IdentityHashMap<>();
+            Enumeration<org.apache.commons.compress.archivers.ArchiveEntry> entries = archive.getEntries();
+            while (entries.hasMoreElements()) {
+                TarArchiveEntry entry = (TarArchiveEntry) entries.nextElement();
+                if (!isSelected(entry.getName(), new TarResource(archive, entry))) {
+                    continue;
+                }
+                String name = mappedName(entry, fileMappers, mappedNames);
+                if (entry.isLink()) {
+                    // Validate the source relationship before consulting the current destination file.
+                    archive.resolve(entry);
+                    TarArchiveEntry target = archive.index().linkTarget(entry);
+                    extractHardLink(destDirectory, entry, name, mappedName(target, fileMappers, mappedNames));
+                } else {
+                    // Check the mapped path before opening contents or dispatching to subclass extraction hooks.
+                    if (rejectIntermediateSymlinks()) {
+                        resolveExtractionPath(
+                                destDirectory,
+                                name,
+                                entry.isDirectory() && !entry.isSymbolicLink()
+                                        ? PathUse.DIRECTORY_ENTRY
+                                        : PathUse.OTHER_ENTRY,
+                                entry.getName());
+                    }
+                    try (InputStream contents = archive.getInputStream(entry)) {
                         extractFile(
                                 sourceFile,
                                 destDirectory,
-                                tis,
-                                te.getName(),
-                                te.getModTime(),
-                                te.isDirectory(),
-                                te.getMode() != 0 ? te.getMode() : null,
-                                symlinkDestination,
-                                fileMappers);
+                                contents,
+                                name,
+                                entry.getModTime(),
+                                entry.isDirectory(),
+                                entry.getMode() != 0 ? entry.getMode() : null,
+                                entry.isSymbolicLink() ? entry.getLinkName() : null,
+                                null);
                     }
                 }
-                getLogger().debug("expand complete");
             }
-        } catch (IOException ioe) {
-            throw new ArchiverException("Error while expanding " + sourceFile.getAbsolutePath(), ioe);
+        } catch (IOException | UncheckedIOException e) {
+            throw new ArchiverException(
+                    "Error while expanding " + sourceFile.getAbsolutePath() + ": " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Creates the streaming reader using the configured compression method.
+     * @param sourceFile the archive to extract
+     * @return a reader whose enumeration and explicit content lookups use the same decoder configuration
+     */
+    protected TarFile newTarFile(File sourceFile) {
+        return new TarFile(sourceFile) {
+            /** Applies decompression when a cursor opens, without any preliminary scan. */
+            @Override
+            protected InputStream getInputStream(File file) throws IOException {
+                return decompress(compression, file, bufferedInputStream(fileInputStream(file)));
+            }
+        };
+    }
+
+    /** Maps each occurrence once, including an excluded target when a selected link needs its path. */
+    private String mappedName(
+            TarArchiveEntry entry, FileMapper[] fileMappers, Map<TarArchiveEntry, String> mappedNames) {
+        return mappedNames.computeIfAbsent(entry, ignored -> {
+            String name = entry.getName();
+            if (fileMappers != null) {
+                for (FileMapper mapper : fileMappers) {
+                    name = mapper.getMappedFileName(name);
+                }
+            }
+            return name;
+        });
+    }
+
+    /** Resolves the hard-link destination or target with the same traversal and containment checks as other entries. */
+    private Path checkedOutput(File directory, String name, String entryName, boolean linkTarget) throws IOException {
+        return resolveExtractionPath(
+                directory, name, linkTarget ? PathUse.HARD_LINK_TARGET : PathUse.OTHER_ENTRY, entryName);
+    }
+
+    /** Links the current mapped target, following the filesystem semantics of command-line tar. */
+    private void extractHardLink(File directory, TarArchiveEntry entry, String name, String targetName)
+            throws IOException {
+        Path output = checkedOutput(directory, name, entry.getName(), false);
+        Path target = checkedOutput(directory, targetName, entry.getName(), true);
+        if (output.equals(target)
+                || output.toFile().getCanonicalFile().equals(target.toFile().getCanonicalFile())) {
+            throw new IOException("Self-referencing TAR hard-link output: " + name);
+        }
+        if (Files.isSymbolicLink(output) || Files.isDirectory(output, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Cannot replace non-regular TAR hard-link output: " + name);
+        }
+        if (!shouldExtractEntry(directory, output.toFile(), name, entry.getModTime())) {
+            return;
+        }
+        // Excluded or retained targets are not recovered from the archive; their current path must exist.
+        if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("TAR hard-link target is not an existing regular file: " + targetName);
+        }
+        Files.createDirectories(output.getParent());
+        checkedOutput(directory, name, entry.getName(), false);
+        checkedOutput(directory, targetName, entry.getName(), true);
+        Path temporary = output.getParent().resolve(".plexus-link-" + UUID.randomUUID());
+        try {
+            // Build the replacement first so link-creation failure leaves an existing output untouched.
+            createHardLink(temporary, target);
+            Files.move(temporary, output, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | UnsupportedOperationException e) {
+            throw new IOException("Cannot create TAR hard link " + name, e);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    /**
+     * Creates a filesystem hard link with no copy fallback.
+     * @param link new directory entry
+     * @param existing the earlier member's current mapped regular file
+     * @throws IOException if the filesystem cannot create the link
+     */
+    protected void createHardLink(Path link, Path existing) throws IOException {
+        Files.createLink(link, existing);
     }
 
     /**
