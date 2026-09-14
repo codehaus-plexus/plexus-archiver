@@ -333,6 +333,22 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         this.symlinkFailureMode = symlinkFailureMode;
     }
 
+    /**
+     * Applies the entry's file mappers in order. A streaming reader can reuse the result for a mapped occurrence.
+     *
+     * @param name the original archive member name
+     * @param fileMappers the configured mapper chain, or null
+     * @return the mapped destination name
+     */
+    protected String mapEntryName(String name, FileMapper[] fileMappers) {
+        if (fileMappers != null) {
+            for (FileMapper mapper : fileMappers) {
+                name = mapper.getMappedFileName(name);
+            }
+        }
+        return name;
+    }
+
     protected void extractFile(
             final File srcF,
             final File dir,
@@ -345,11 +361,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             final FileMapper[] fileMappers)
             throws IOException, ArchiverException {
         String archiveName = entryName;
-        if (fileMappers != null) {
-            for (final FileMapper fileMapper : fileMappers) {
-                entryName = fileMapper.getMappedFileName(entryName);
-            }
-        }
+        entryName = mapEntryName(entryName, fileMappers);
 
         final boolean symlink = !StringUtils.isEmpty(symlinkDestination);
         PathUse use = isDirectory && !symlink ? PathUse.DIRECTORY_ENTRY : PathUse.OTHER_ENTRY;

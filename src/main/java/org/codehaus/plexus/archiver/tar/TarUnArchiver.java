@@ -64,6 +64,12 @@ public class TarUnArchiver extends AbstractUnArchiver {
 
     private boolean failOnSymlinkTraversal;
 
+    /** The destination already checked for the current call to a subclass extraction hook. */
+    private MappedEntry mappedEntry;
+
+    /** Retains original hook arguments alongside the destination computed for this occurrence. */
+    private record MappedEntry(String name, FileMapper[] mappers, String destination) {}
+
     /**
      * Controls rejection of intermediate symbolic links in selected, mapped extraction paths.
      * The default is {@code false}, allowing contained directory symlinks as GNU tar does.
@@ -158,17 +164,22 @@ public class TarUnArchiver extends AbstractUnArchiver {
                                         : PathUse.OTHER_ENTRY,
                                 entry.getName());
                     }
+                    MappedEntry previous = mappedEntry;
+                    mappedEntry = new MappedEntry(entry.getName(), fileMappers, name);
                     try (InputStream contents = archive.getInputStream(entry)) {
                         extractFile(
                                 sourceFile,
                                 destDirectory,
                                 contents,
-                                name,
+                                entry.getName(),
                                 entry.getModTime(),
                                 entry.isDirectory(),
                                 entry.getMode() != 0 ? entry.getMode() : null,
                                 entry.isSymbolicLink() ? entry.getLinkName() : null,
-                                null);
+                                fileMappers);
+                    } finally {
+                        // A failed, skipped or nested hook must not leak its mapped destination into another call.
+                        mappedEntry = previous;
                     }
                 }
             }
@@ -176,6 +187,15 @@ public class TarUnArchiver extends AbstractUnArchiver {
             throw new ArchiverException(
                     "Error while expanding " + sourceFile.getAbsolutePath() + ": " + e.getMessage(), e);
         }
+    }
+
+    /** Reuses the occurrence's mapped name when a subclass delegates with the original hook arguments. */
+    @Override
+    protected String mapEntryName(String name, FileMapper[] fileMappers) {
+        if (mappedEntry != null && mappedEntry.name().equals(name) && mappedEntry.mappers() == fileMappers) {
+            return mappedEntry.destination();
+        }
+        return super.mapEntryName(name, fileMappers);
     }
 
     /**
@@ -196,15 +216,7 @@ public class TarUnArchiver extends AbstractUnArchiver {
     /** Maps each occurrence once, including an excluded target when a selected link needs its path. */
     private String mappedName(
             TarArchiveEntry entry, FileMapper[] fileMappers, Map<TarArchiveEntry, String> mappedNames) {
-        return mappedNames.computeIfAbsent(entry, ignored -> {
-            String name = entry.getName();
-            if (fileMappers != null) {
-                for (FileMapper mapper : fileMappers) {
-                    name = mapper.getMappedFileName(name);
-                }
-            }
-            return name;
-        });
+        return mappedNames.computeIfAbsent(entry, ignored -> super.mapEntryName(entry.getName(), fileMappers));
     }
 
     /** Resolves the hard-link destination or target with the same traversal and containment checks as other entries. */
