@@ -382,6 +382,10 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
                 Files.createDirectories(destination.getParent());
             }
 
+            boolean replaceExistingFinalSymlink = finalSymlink && isOverwrite();
+            // A symlink entry can also leave an occupied destination in place.
+            boolean materialized =
+                    !symlink || replaceExistingFinalSymlink || !Files.exists(destination, LinkOption.NOFOLLOW_LINKS);
             if (isDirectory && !symlink) {
                 Files.createDirectories(destination);
             } else if (!writeFileOrSymlink(
@@ -390,8 +394,11 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
                     compressedInputStream,
                     symlinkDestination,
                     entryName,
-                    finalSymlink && isOverwrite())) {
+                    replaceExistingFinalSymlink)) {
                 return;
+            }
+            if (materialized) {
+                onEntryExtracted(destination);
             }
 
             if (symlink) {
@@ -415,6 +422,17 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         } catch (final FileNotFoundException ex) {
             getLogger().warn("Unable to expand to file " + targetFileName.getPath());
         }
+    }
+
+    /**
+     * Notifies subclasses after an entry has been materialized, before applying its metadata.
+     * Skipped entries and deferred symbolic-link copies do not issue this notification.
+     *
+     * @param destination the resolved destination of the extracted entry
+     * @since 5.0.0
+     */
+    protected void onEntryExtracted(Path destination) {
+        // Default implementations have no deferred work to invalidate.
     }
 
     /**
