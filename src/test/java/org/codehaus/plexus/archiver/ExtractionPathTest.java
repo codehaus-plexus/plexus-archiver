@@ -22,8 +22,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystemLoopException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributeView;
+import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.stream.Stream;
@@ -95,6 +99,16 @@ class ExtractionPathTest {
     private static Stream<Arguments> ordinaryEntries() {
         return Arrays.stream(Format.values())
                 .flatMap(format -> Stream.of(Kind.FILE, Kind.DIRECTORY).map(kind -> Arguments.of(format, kind)));
+    }
+
+    /**
+     * Supplies final-link cases for ordinary entries.
+     *
+     * @return the format, entry type, and target location (inside, outside, or missing)
+     */
+    private static Stream<Arguments> finalLinks() {
+        return ordinaryEntries().flatMap(arguments -> Stream.of("inside", "outside", "missing")
+                .map(target -> Arguments.of(arguments.get()[0], arguments.get()[1], target)));
     }
 
     /**
@@ -331,6 +345,28 @@ class ExtractionPathTest {
         symlink(root.resolve("redirect"), outside);
         assertThrows(ArchiverException.class, () -> extract(format, root, "redirect/file", Kind.FILE, "replacement"));
         assertEquals("original", Files.readString(file));
+    }
+
+    /**
+     * Directory creation must report a file collision instead of silently retaining the regular file.
+     *
+     * @param format the extraction entry point to exercise
+     * @throws Exception if the fixture cannot be prepared or inspected
+     */
+    @ParameterizedTest
+    @EnumSource(Format.class)
+    void rejectsDirectoryOverExistingFile(Format format) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Path file = Files.writeString(root.resolve("entry"), "original");
+        Files.setLastModifiedTime(file, FileTime.fromMillis(1500000000000L));
+        Throwable failure =
+                assertThrows(ArchiverException.class, () -> extract(format, root, "entry/", Kind.DIRECTORY, ""));
+        while (failure.getCause() != null) {
+            failure = failure.getCause();
+        }
+        assertInstanceOf(java.nio.file.FileAlreadyExistsException.class, failure);
+        assertEquals("original", Files.readString(file));
+        assertEquals(1500000000000L, Files.getLastModifiedTime(file).toMillis());
     }
 
     /**
@@ -677,6 +713,113 @@ class ExtractionPathTest {
         assertEquals("content", Files.readString(destination.resolve("file")));
         assertEquals("mapped", Files.readString(destination.resolve("absolute")));
         assertFalse(Files.exists(lexical.resolve("only")));
+    }
+
+    /**
+     * Ordinary entries must preserve final links and their targets, including dangling links.
+     *
+     * @param format the extraction entry point to exercise
+     * @param kind the archive member type
+     * @param location whether the link target is inside the root, outside it, or missing
+     * @throws Exception if the fixture cannot be prepared or inspected
+     */
+    @ParameterizedTest
+    @MethodSource("finalLinks")
+    void rejectsFinalSymlink(Format format, Kind kind, String location) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Path target = (location.equals("inside") ? root : temp).resolve("target");
+        if (!location.equals("missing")) {
+            if (kind == Kind.DIRECTORY) {
+                Files.createDirectory(target);
+            } else {
+                Files.writeString(target, "original");
+            }
+            Files.setLastModifiedTime(target, FileTime.fromMillis(1500000000000L));
+        }
+        Path link = root.resolve("entry");
+        symlink(link, target);
+        assertThrows(ArchiverException.class, () -> extract(format, root, "entry", kind, "replacement"));
+        assertEquals(target, Files.readSymbolicLink(link));
+        if (location.equals("missing")) {
+            assertFalse(Files.exists(target, LinkOption.NOFOLLOW_LINKS));
+        } else if (kind == Kind.FILE) {
+            assertEquals("original", Files.readString(target));
+        } else {
+            assertTrue(Files.isDirectory(target));
+        }
+        if (!location.equals("missing")) {
+            assertEquals(1500000000000L, Files.getLastModifiedTime(target).toMillis());
+        }
+    }
+
+    /**
+     * A symlink member may name an outside target, but must not set metadata on that target.
+     *
+     * @param format the extraction entry point to exercise
+     * @throws Exception if the fixture cannot be prepared or inspected
+     */
+    @ParameterizedTest
+    @EnumSource(Format.class)
+    void symlinkMetadataDoesNotFollowTarget(Format format) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Path target = Files.writeString(temp.resolve("target"), "original");
+        symlink(temp.resolve("probe"), target);
+        Files.setLastModifiedTime(target, FileTime.fromMillis(1500000000000L));
+        var attributes = Files.readAttributes(target, "basic:lastModifiedTime");
+        var permissions = PosixFilePermissions.fromString("rw-------");
+        boolean posix = Files.getFileStore(target).supportsFileAttributeView("posix");
+        if (posix) {
+            Files.setPosixFilePermissions(target, permissions);
+        }
+        extract(format, root, "entry", Kind.SYMLINK, target.toString());
+        assertEquals(attributes, Files.readAttributes(target, "basic:lastModifiedTime"));
+        // Repeated extraction also preserves an already existing symlink and its target's metadata.
+        extract(format, root, "entry", Kind.SYMLINK, target.toString());
+        assertEquals(target, Files.readSymbolicLink(root.resolve("entry")));
+        assertEquals(attributes, Files.readAttributes(target, "basic:lastModifiedTime"));
+        if (posix) {
+            assertEquals(permissions, Files.getPosixFilePermissions(target));
+        }
+        assertEquals("original", Files.readString(target));
+    }
+
+    /**
+     * Checks that a filesystem supporting link timestamps receives the entry time on the link itself.
+     *
+     * @param format the extraction entry point to exercise
+     * @throws Exception if the fixture cannot be prepared or inspected
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = Format.class,
+            names = {"TAR", "ZIP", "JAR"})
+    void setsTimestampOnTheLinkItself(Format format) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Path target = Files.writeString(root.resolve("target"), "original");
+        FileTime targetTime = FileTime.fromMillis(1500000000000L);
+        Files.setLastModifiedTime(target, targetTime);
+
+        Path probe = root.resolve("probe");
+        symlink(probe, Path.of("target"));
+        FileTime entryTime = FileTime.fromMillis(ENTRY_TIME_MILLIS);
+        BasicFileAttributeView probeAttributes =
+                Files.getFileAttributeView(probe, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        assumeTrue(probeAttributes != null, "Symbolic-link timestamps unavailable");
+        try {
+            probeAttributes.setTimes(entryTime, null, null);
+        } catch (IOException | UnsupportedOperationException e) {
+            assumeTrue(false, "Symbolic-link timestamps unavailable: " + e);
+        }
+        assumeTrue(
+                entryTime.equals(Files.getLastModifiedTime(probe, LinkOption.NOFOLLOW_LINKS))
+                        && targetTime.equals(Files.getLastModifiedTime(target)),
+                "Filesystem cannot set a symbolic link's own timestamp");
+
+        extract(format, root, "entry", Kind.SYMLINK, "target");
+        Path link = root.resolve("entry");
+        assertEquals(Path.of("target"), Files.readSymbolicLink(link));
+        assertEquals(entryTime, Files.getLastModifiedTime(link, LinkOption.NOFOLLOW_LINKS));
+        assertEquals(targetTime, Files.getLastModifiedTime(target));
     }
 
     /**

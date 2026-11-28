@@ -27,7 +27,9 @@ import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
@@ -362,9 +364,8 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             }
 
             // create intermediary directories - sometimes zip don't add them
-            final File dirF = targetFileName.getParentFile();
-            if (dirF != null) {
-                dirF.mkdirs();
+            if (destination.getParent() != null) {
+                Files.createDirectories(destination.getParent());
             }
 
             if (symlink) {
@@ -372,14 +373,27 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
                     return;
                 }
             } else if (isDirectory) {
-                targetFileName.mkdirs();
+                Files.createDirectories(destination);
             } else {
-                Files.copy(compressedInputStream, targetFileName.toPath(), REPLACE_EXISTING);
+                Files.copy(compressedInputStream, destination, REPLACE_EXISTING);
             }
 
-            targetFileName.setLastModified(entryDate.getTime());
+            if (symlink) {
+                // A link can point outside the extraction root. Never change its target's metadata.
+                if (Files.isSymbolicLink(destination)) {
+                    try {
+                        BasicFileAttributeView attributes = Files.getFileAttributeView(
+                                destination, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+                        attributes.setTimes(FileTime.fromMillis(entryDate.getTime()), null, null);
+                    } catch (IOException | UnsupportedOperationException ignored) {
+                        // Link timestamps are best effort, like File.setLastModified for ordinary entries.
+                    }
+                }
+            } else {
+                targetFileName.setLastModified(entryDate.getTime());
+            }
 
-            if (!isIgnorePermissions() && mode != null && !isDirectory) {
+            if (!symlink && !isIgnorePermissions() && mode != null && !isDirectory) {
                 ArchiveEntryUtils.chmod(targetFileName, mode);
             }
         } catch (final FileNotFoundException ex) {
@@ -398,10 +412,10 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
     }
 
     /**
-     * Resolves the mapped entry name and checks containment of its canonical destination.
+     * Resolves an entry's parents and checks containment, leaving a final symlink for entry-type validation.
      * @param directory the trusted extraction root
      * @param name the mapped destination name
-     * @return the contained destination, using the existing canonical-file semantics for a final symbolic link
+     * @return a contained physical path without following its final symbolic link
      * @throws IOException if an existing component cannot be resolved
      * @throws ArchiverException if the name is invalid, the destination is outside the root, or it ends at a
      * redirected Windows reparse point
@@ -414,9 +428,9 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
     private enum PathUse {
         /** Follow the configured extraction root to its physical location. */
         ROOT,
-        /** Allow a junction to an existing directory. */
+        /** Preserve a final symbolic link for validation and allow a junction to an existing directory. */
         DIRECTORY_ENTRY,
-        /** Reject a redirected Windows reparse point. */
+        /** Preserve a final symbolic link for validation and reject a redirected Windows reparse point. */
         OTHER_ENTRY
     }
 
@@ -535,8 +549,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             }
             if (attributes.isSymbolicLink()) {
                 if (remaining.isEmpty() && use != PathUse.ROOT) {
-                    // Keep the existing canonical-file treatment of a final link, including a dangling link.
-                    return candidate.toFile().getCanonicalFile().toPath();
+                    return candidate;
                 }
                 if (++links > 64) {
                     throw new FileSystemLoopException(path.toString());

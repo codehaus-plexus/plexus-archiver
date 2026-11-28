@@ -33,6 +33,16 @@ WAR, and EAR use the shared entry extractor.
   the archive omits the directory entry. A regular-file or symbolic-link entry
   named `assets` cannot replace the junction. The same containment check
   applies to the directory entry and to entries beneath it.
+- Regular-file and directory entries reject a symbolic link at the final
+  destination component, including links to a contained target and dangling
+  links. If a directory entry is selected for writing, a collision with an
+  existing regular file fails. Failures while resolving or creating a parent
+  directory are reported.
+- Symbolic links are created using the target stored in the archive. The
+  extractor skips permission changes for link entries and attempts to set the
+  modification time on the link itself. Link timestamps are best effort and
+  depend on filesystem support. The target's permissions and timestamps are
+  preserved.
 
 Standalone GZIP, BZIP2, Snappy, XZ, and Zstandard extractors use the shared
 destination validation and may report invalid destination paths during
