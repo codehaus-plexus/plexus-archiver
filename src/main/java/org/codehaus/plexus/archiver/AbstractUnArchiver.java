@@ -344,6 +344,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             String symlinkDestination,
             final FileMapper[] fileMappers)
             throws IOException, ArchiverException {
+        String archiveName = entryName;
         if (fileMappers != null) {
             for (final FileMapper fileMapper : fileMappers) {
                 entryName = fileMapper.getMappedFileName(entryName);
@@ -352,7 +353,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
 
         final boolean symlink = !StringUtils.isEmpty(symlinkDestination);
         PathUse use = isDirectory && !symlink ? PathUse.DIRECTORY_ENTRY : PathUse.OTHER_ENTRY;
-        final Path destination = resolveExtractionPath(dir, entryName, use);
+        final Path destination = resolveExtractionPath(dir, entryName, use, archiveName);
         boolean finalSymlink = Files.isSymbolicLink(destination);
         if (finalSymlink && !symlink && (isDirectory || !isOverwrite())) {
             throw new ArchiverException("Entry is outside of the target directory (" + entryName + ")");
@@ -420,11 +421,77 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
      * @param name the mapped destination name
      * @return a contained physical path without following its final symbolic link
      * @throws IOException if an existing component cannot be resolved
-     * @throws ArchiverException if the name is invalid, the destination is outside the root, or it ends at a
-     * redirected Windows reparse point
+     * @throws ArchiverException if the name is invalid, the destination is outside the root, the reader rejects
+     *         an intermediate symbolic link, or the destination ends at a redirected Windows reparse point
      */
     protected final Path resolveExtractionPath(File directory, String name) throws IOException {
-        return resolveExtractionPath(directory, name, PathUse.OTHER_ENTRY);
+        return resolveExtractionPath(directory, name, PathUse.OTHER_ENTRY, name);
+    }
+
+    /**
+     * Allows an archive reader to reject intermediate symbolic links in selected entry destinations.
+     *
+     * @return whether mapped entry paths are subject to strict traversal checks
+     */
+    protected boolean rejectIntermediateSymlinks() {
+        return false;
+    }
+
+    /** Tracks which components of a single mapped entry are subject to strict traversal. */
+    private static final class TraversalCheck {
+        private final Path root;
+        private final String archiveName;
+        private final String mappedName;
+        private int suffixLength;
+        private boolean reachedRoot;
+        private Path ancestorAlias;
+
+        /** The suffix starts after any trusted spelling of the configured extraction directory. */
+        private TraversalCheck(Path root, String archiveName, String mappedName, int suffixLength) {
+            this.root = root;
+            this.archiveName = archiveName;
+            this.mappedName = mappedName;
+            this.suffixLength = suffixLength;
+        }
+
+        /**
+         * When the walk resumes the entry suffix, verify where its ancestor alias landed.
+         * The remaining component count includes the next name to visit.
+         */
+        private void visitDirectory(Path directory, int remaining) {
+            if (remaining > suffixLength) {
+                return;
+            }
+            if (ancestorAlias != null) {
+                if (directory.equals(root) || !root.startsWith(directory)) {
+                    throw rejected(ancestorAlias);
+                }
+                ancestorAlias = null;
+            }
+            // A later ".." cannot make ancestor aliases trusted again.
+            reachedRoot |= directory.equals(root);
+        }
+
+        /**
+         * Reject an entry's intermediate link, allowing aliases of strict ancestors on the way to the root.
+         * The remaining component count excludes the link and its as-yet unexpanded target.
+         */
+        private void followLink(Path link, int remaining) {
+            if (remaining < suffixLength) {
+                if (reachedRoot) {
+                    throw rejected(link);
+                }
+                // Resolve the target in the same walk. Resume checking when only the original suffix remains.
+                ancestorAlias = link;
+                suffixLength = remaining;
+            }
+        }
+
+        /** Reports the intermediate link along with both spellings of the entry. */
+        private ArchiverException rejected(Path link) {
+            return new ArchiverException("Cannot extract entry '" + archiveName + "': destination '" + mappedName
+                    + "' traverses symbolic link '" + link + "'");
+        }
     }
 
     /** Determines how to handle a symbolic link or Windows reparse point at the final component. */
@@ -471,21 +538,59 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
      * @param directory the configured extraction root
      * @param name the mapped entry name
      * @param use how to handle the entry's final component
+     * @param archiveName the original archive member name for traversal diagnostics
      * @return the resolved destination inside or equal to the extraction root
      * @throws IOException if the root or an existing component cannot be resolved
-     * @throws ArchiverException if the name is invalid, the destination is outside the root, or the entry
-     *         would replace a redirected Windows reparse point
+     * @throws ArchiverException if the name is invalid, the destination is outside the root, the reader rejects
+     *         an intermediate symbolic link, or the entry would replace a redirected Windows reparse point
      */
-    private Path resolveExtractionPath(File directory, String name, PathUse use) throws IOException {
+    private Path resolveExtractionPath(File directory, String name, PathUse use, String archiveName)
+            throws IOException {
         Path root = resolveExtractionRoot(directory);
         Path entry = mappedEntryPath(name);
         // Only rootless entries can start at the resolved root. Windows rooted paths can be non-absolute.
-        Path destination =
-                entry.getRoot() == null ? resolvePath(root, entry, use) : resolvePath(root.resolve(entry), use);
+        boolean rooted = entry.getRoot() != null;
+        Path path = rooted ? root.resolve(entry) : entry;
+        TraversalCheck check = null;
+        if (rejectIntermediateSymlinks()) {
+            int prefix =
+                    rooted ? trustedRootPrefixLength(path, directory.toPath().toAbsolutePath()) : 0;
+            check = new TraversalCheck(root, archiveName, name, path.getNameCount() - prefix);
+        }
+        Path destination = resolvePath(rooted ? path.getRoot() : root, path, use, check);
         if (!destination.startsWith(root)) {
             throw new ArchiverException("Entry is outside of the target directory (" + name + ")");
         }
         return destination;
+    }
+
+    /**
+     * Matches an absolute configured root while ignoring harmless dot components in either spelling.
+     * Parent components are compared literally so symlinks preceding {@code ..} retain their meaning.
+     *
+     * @param path the absolute mapped path whose suffix must remain unchanged
+     * @param root the absolute configured destination before filesystem resolution
+     * @return the number of components covered by the configured root, or zero when the prefix does not match
+     */
+    private static int trustedRootPrefixLength(Path path, Path root) {
+        if (!root.getRoot().equals(path.getRoot())) {
+            return 0;
+        }
+        int next = 0;
+        for (Path component : root) {
+            if (component.toString().equals(".")) {
+                continue;
+            }
+            // Skip dots only while matching the trusted prefix; preserve every component of the remaining suffix.
+            while (next < path.getNameCount() && path.getName(next).toString().equals(".")) {
+                next++;
+            }
+            if (next == path.getNameCount() || !component.equals(path.getName(next))) {
+                return 0;
+            }
+            next++;
+        }
+        return next;
     }
 
     /**
@@ -500,7 +605,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
      */
     private Path resolvePath(Path path, PathUse use) throws IOException {
         Path absolute = path.toAbsolutePath();
-        return resolvePath(absolute.getRoot(), absolute, use);
+        return resolvePath(absolute.getRoot(), absolute, use, null);
     }
 
     /**
@@ -511,12 +616,14 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
      * @param current the physical starting directory or filesystem root
      * @param path the path whose name components remain to be resolved
      * @param use how to handle the final component
+     * @param check the strict traversal check for this entry, or {@code null} to follow intermediate links
      * @return the resolved absolute path, including any missing suffix
      * @throws IOException if a parent is not a directory, the link expansion limit is exceeded,
      *         or an existing component cannot be resolved
-     * @throws ArchiverException if the entry would replace a redirected Windows reparse point
+     * @throws ArchiverException if the reader rejects an intermediate symbolic link or the entry would
+     *         replace a redirected Windows reparse point
      */
-    private Path resolvePath(Path current, Path path, PathUse use) throws IOException {
+    private Path resolvePath(Path current, Path path, PathUse use, TraversalCheck check) throws IOException {
         Path prefix = use == PathUse.ROOT ? path : path.getParent();
         if (prefix != null) {
             Path directory = current.resolve(prefix);
@@ -532,6 +639,9 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         path.forEach(remaining::addLast);
         int links = 0;
         while (!remaining.isEmpty()) {
+            if (check != null) {
+                check.visitDirectory(current, remaining.size());
+            }
             Path name = remaining.removeFirst();
             if (name.toString().isEmpty() || name.toString().equals(".")) {
                 continue;
@@ -553,6 +663,9 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             if (attributes.isSymbolicLink()) {
                 if (remaining.isEmpty() && use != PathUse.ROOT) {
                     return candidate;
+                }
+                if (check != null) {
+                    check.followLink(candidate, remaining.size());
                 }
                 if (++links > 64) {
                     throw new FileSystemLoopException(path.toString());

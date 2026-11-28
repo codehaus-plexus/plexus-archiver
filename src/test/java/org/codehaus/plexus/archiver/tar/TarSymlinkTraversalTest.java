@@ -21,6 +21,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Date;
@@ -33,7 +34,10 @@ import org.apache.commons.compress.compressors.CompressorStreamFactory;
 import org.codehaus.plexus.archiver.ArchiverException;
 import org.codehaus.plexus.components.io.filemappers.FileMapper;
 import org.codehaus.plexus.components.io.fileselectors.FileSelector;
+import org.codehaus.plexus.util.Os;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -93,6 +97,7 @@ class TarSymlinkTraversalTest {
     private void symlink(Path link, Path target) throws IOException {
         try {
             Files.createSymbolicLink(link, target);
+            assumeTrue(Files.isSymbolicLink(link), "Filesystem did not create a symbolic link");
         } catch (IOException | UnsupportedOperationException e) {
             assumeTrue(false, "Symbolic links unavailable: " + e);
         }
@@ -200,6 +205,99 @@ class TarSymlinkTraversalTest {
         extractor.extract();
         assertEquals(2, mappings.get());
         assertEquals("content", Files.readString(output.resolve("mapped/logical.txt")));
+    }
+
+    /** Both traversal settings report an invalid mapper result with its original spelling and cause. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reportsInvalidMappedName(boolean reject) throws Exception {
+        Path output = Files.createDirectory(temp.resolve("output"));
+        Path source = archive(TarUnArchiver.UntarCompressionMethod.NONE, new Member("logical", '0', "content"));
+        TarUnArchiver extractor = extractor(source, output, TarUnArchiver.UntarCompressionMethod.NONE);
+        extractor.setFailOnSymlinkTraversal(reject);
+        String mapped = "dir/bad\0name";
+        extractor.setFileMappers(new FileMapper[] {name -> mapped});
+
+        ArchiverException error = assertThrows(ArchiverException.class, extractor::extract);
+        assertTrue(error.getMessage().contains(mapped), error::getMessage);
+        assertInstanceOf(InvalidPathException.class, error.getCause());
+        assertFalse(Files.exists(output.resolve("dir")));
+    }
+
+    /** A question mark in a TAR header follows the host's filename rules under either traversal setting. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void handlesQuestionMarkInArchiveName(boolean reject) throws Exception {
+        String name = "dir/what?.txt";
+        Path output = Files.createDirectory(temp.resolve("output"));
+        Path source = archive(TarUnArchiver.UntarCompressionMethod.NONE, new Member(name, '0', "content"));
+        TarUnArchiver extractor = extractor(source, output, TarUnArchiver.UntarCompressionMethod.NONE);
+        extractor.setFailOnSymlinkTraversal(reject);
+
+        if (Os.isFamily(Os.FAMILY_WINDOWS)) {
+            ArchiverException error = assertThrows(ArchiverException.class, extractor::extract);
+            assertTrue(error.getMessage().contains(name), error::getMessage);
+            assertInstanceOf(InvalidPathException.class, error.getCause());
+            assertFalse(Files.exists(output.resolve("dir")));
+        } else {
+            extractor.extract();
+            assertEquals("content", Files.readString(output.resolve(name)));
+        }
+    }
+
+    /** Spells an absolute destination relative to the working directory of its Windows drive. */
+    private static String driveRelativeName(Path destination) {
+        String volume = destination.getRoot().toString();
+        assumeTrue(volume.length() == 3 && volume.charAt(1) == ':', "Requires a drive-letter destination");
+        String drive = volume.substring(0, 2);
+        Path workingDirectory = Path.of(drive).toAbsolutePath();
+        return drive + workingDirectory.relativize(destination);
+    }
+
+    /** Both settings resolve drive-relative mappings from the drive directory before checking containment. */
+    @ParameterizedTest
+    @EnabledOnOs(OS.WINDOWS)
+    @ValueSource(booleans = {false, true})
+    void resolvesDriveRelativeMapping(boolean reject) throws Exception {
+        Path output = Files.createDirectory(temp.resolve("output")).toAbsolutePath();
+        Path source = archive(TarUnArchiver.UntarCompressionMethod.NONE, new Member("logical", '0', "content"));
+        TarUnArchiver extractor = extractor(source, output, TarUnArchiver.UntarCompressionMethod.NONE);
+        extractor.setFailOnSymlinkTraversal(reject);
+        Path file = output.resolve("file.txt");
+        String mapped = driveRelativeName(file);
+        assertNotEquals(file, output.resolve(Path.of(mapped)));
+        extractor.setFileMappers(new FileMapper[] {name -> mapped});
+        extractor.extract();
+        assertEquals("content", Files.readString(file));
+
+        Path outside = temp.resolve("outside.txt").toAbsolutePath();
+        extractor.setFileMappers(new FileMapper[] {name -> driveRelativeName(outside)});
+        assertThrows(ArchiverException.class, extractor::extract);
+        assertFalse(Files.exists(outside));
+    }
+
+    /** Strict traversal inspects the parent named by a drive-relative mapping, including a contained link. */
+    @ParameterizedTest
+    @EnabledOnOs(OS.WINDOWS)
+    @ValueSource(booleans = {false, true})
+    void checksLinkInDriveRelativeMapping(boolean reject) throws Exception {
+        Path output = Files.createDirectory(temp.resolve("output")).toAbsolutePath();
+        Path target = Files.createDirectory(output.resolve("assets"));
+        Path alias = output.resolve("alias");
+        symlink(alias, target);
+        Path source = archive(TarUnArchiver.UntarCompressionMethod.NONE, new Member("logo", '0', "content"));
+        TarUnArchiver extractor = extractor(source, output, TarUnArchiver.UntarCompressionMethod.NONE);
+        extractor.setFailOnSymlinkTraversal(reject);
+        String mapped = driveRelativeName(alias.resolve("logo"));
+        extractor.setFileMappers(new FileMapper[] {name -> mapped});
+        if (reject) {
+            ArchiverException error = assertThrows(ArchiverException.class, extractor::extract);
+            assertTrue(error.getMessage().contains("destination '" + mapped + "'"), error::getMessage);
+            assertFalse(Files.exists(target.resolve("logo")));
+        } else {
+            extractor.extract();
+            assertEquals("content", Files.readString(target.resolve("logo")));
+        }
     }
 
     /** Mapping and normalization must not conceal existing symlink parents, even with missing prefixes. */

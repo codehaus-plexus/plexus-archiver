@@ -71,11 +71,11 @@ It is a TAR-specific API; the `UnArchiver` interface and provider configuration
 interfaces do not expose it. Assembly's `archiverConfig` configures archivers,
 rather than extractors.
 
-With the option off, TAR still applies each configured file mapper once and
-in order, giving the shared extractor the final mapped name. Subclass
-extraction hooks still receive the original entry name and mapper array.
-The shared extraction behavior described above applies independently of
-the TAR option.
+With either setting, subclass extraction hooks receive the original entry name
+and mapper array. The shared extractor applies each mapper once, in order,
+then resolves the mapped name. If the filesystem cannot represent that name,
+extraction throws an `ArchiverException` with the name and the underlying
+`InvalidPathException`.
 
 When enabled, the extractor checks selected, mapped output paths before
 overwrite decisions or filesystem changes. It rejects intermediate symbolic
