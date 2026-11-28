@@ -1,0 +1,40 @@
+# Extraction paths and symbolic links
+
+Extractors resolve existing path components before checking that output stays
+inside the destination directory. Symbolic links are followed before processing
+subsequent `..` components, including when the output file does not exist yet.
+The same rules resolve the configured destination directory and classify it as
+a file or directory.
+
+For an existing root or entry parent, the resolver checks whether its spelling
+matches its current physical directory. A match lets it skip the component
+walk for that directory. Otherwise it walks the components and reuses cached
+directories only after a fresh check of their filesystem identity without
+following symbolic links. The cache lasts for one extraction. Resolution
+stops after 64 symbolic-link expansions, rejecting cyclic or excessively long
+paths.
+
+## Archive formats and compatibility
+
+TAR, including its compressed variants, and ZIP-based formats such as JAR,
+WAR, and EAR use the shared entry extractor.
+
+- Intermediate symbolic links are followed before
+  subsequent parent components are processed. Containment is checked even
+  when the destination leaf does not exist. The overwrite check and the write
+  both use the resolved destination.
+- On Windows, a drive-relative mapper result such as `C:out\file` is relative
+  to the working directory of that drive. Its resolved destination must still
+  be inside the extraction directory.
+- On Windows, an existing NTFS junction can serve as an extraction directory
+  when its resolved target is inside the extraction root. For example, if
+  `assets` is such a junction, both the directory entry `assets/` and the file
+  entry `assets/logo.png` are accepted. The file can also be extracted when
+  the archive omits the directory entry. A regular-file or symbolic-link entry
+  named `assets` cannot replace the junction. The same containment check
+  applies to the directory entry and to entries beneath it.
+
+Standalone GZIP, BZIP2, Snappy, XZ, and Zstandard extractors use the shared
+destination validation and may report invalid destination paths during
+validation. Each uses a format-specific stream copy to its configured output
+file. The per-entry rules above apply to the archive readers.
