@@ -33,6 +33,7 @@ import java.io.InputStream;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.text.DateFormat;
@@ -83,6 +84,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -824,15 +827,25 @@ class ZipArchiverTest extends BasePlexusArchiverTest {
         }
     }
 
-    @Test
+    /** A regular entry after a dangling symlink at the same name replaces it only with overwrite enabled. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     @DisabledOnOs(OS.WINDOWS)
-    void nonExistingSymlink() throws Exception {
+    void nonExistingSymlink(boolean overwrite) throws Exception {
         File zipFile = new File("src/test/resources/symlinks/non_existing_symlink.zip");
         ZipUnArchiver unArchiver = getZipUnArchiver(zipFile);
-        String tmpdir = Files.createTempDirectory("tmpe_extract").toFile().getAbsolutePath();
-        unArchiver.setDestDirectory(new File(tmpdir));
-        ArchiverException exception = assertThrows(ArchiverException.class, unArchiver::extract);
-        assertEquals("Entry is outside of the target directory (entry1)", exception.getMessage());
+        unArchiver.setDestDirectory(tempDir);
+        unArchiver.setOverwrite(overwrite);
+        Path entry = tempDir.toPath().resolve("entry1");
+        if (overwrite) {
+            unArchiver.extract();
+            assertTrue(Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS));
+            assertEquals("“content”", Files.readString(entry));
+        } else {
+            ArchiverException exception = assertThrows(ArchiverException.class, unArchiver::extract);
+            assertEquals("Entry is outside of the target directory (entry1)", exception.getMessage());
+            assertTrue(Files.isSymbolicLink(entry));
+        }
     }
 
     /**
