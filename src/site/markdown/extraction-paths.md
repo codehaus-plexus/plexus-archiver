@@ -33,11 +33,14 @@ WAR, and EAR use the shared entry extractor.
   the archive omits the directory entry. A regular-file or symbolic-link entry
   named `assets` cannot replace the junction. The same containment check
   applies to the directory entry and to entries beneath it.
-- Regular-file and directory entries reject a symbolic link at the final
-  destination component, including links to a contained target and dangling
-  links. If a directory entry is selected for writing, a collision with an
-  existing regular file fails. Failures while resolving or creating a parent
-  directory are reported.
+- With overwrite enabled (the default), a regular-file or symbolic-link entry
+  replaces an existing final symbolic link, including a dangling link. For
+  example, if `assets/logo.png` is a symlink, the archive entry becomes the
+  new `assets/logo.png` and the former target is untouched. With overwrite
+  disabled, a regular-file entry encountering a final symlink fails and a
+  symbolic-link entry keeps the existing link. A directory entry rejects a
+  final symlink with either setting. A directory entry selected for writing
+  over an existing regular file also fails.
 - Symbolic links are created using the target stored in the archive. The
   extractor skips permission changes for link entries and attempts to set the
   modification time on the link itself. Link timestamps are best effort and
