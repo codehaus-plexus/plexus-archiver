@@ -353,7 +353,8 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         final boolean symlink = !StringUtils.isEmpty(symlinkDestination);
         PathUse use = isDirectory && !symlink ? PathUse.DIRECTORY_ENTRY : PathUse.OTHER_ENTRY;
         final Path destination = resolveExtractionPath(dir, entryName, use);
-        if (!symlink && Files.isSymbolicLink(destination)) {
+        boolean finalSymlink = Files.isSymbolicLink(destination);
+        if (finalSymlink && !symlink && (isDirectory || !isOverwrite())) {
             throw new ArchiverException("Entry is outside of the target directory (" + entryName + ")");
         }
         final File targetFileName = destination.toFile();
@@ -368,14 +369,16 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
                 Files.createDirectories(destination.getParent());
             }
 
-            if (symlink) {
-                if (!createSymlinkEntry(resolveExtractionRoot(dir), targetFileName, symlinkDestination, entryName)) {
-                    return;
-                }
-            } else if (isDirectory) {
+            if (isDirectory && !symlink) {
                 Files.createDirectories(destination);
-            } else {
-                Files.copy(compressedInputStream, destination, REPLACE_EXISTING);
+            } else if (!writeFileOrSymlink(
+                    dir,
+                    destination,
+                    compressedInputStream,
+                    symlinkDestination,
+                    entryName,
+                    finalSymlink && isOverwrite())) {
+                return;
             }
 
             if (symlink) {
@@ -655,18 +658,69 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
     }
 
     /**
-     * @return {@code true} if the link exists on disk, {@code false} if it was skipped or deferred
+     * Writes a file or symbolic link. When replacing a final symlink, finish the new entry beside it before
+     * moving it into place. A sibling also gives a relative link target the same parent during creation.
+     *
+     * @param directory the configured extraction root
+     * @param destination the resolved output path
+     * @param contents the regular file contents
+     * @param target the archived target, or null or empty for a regular file
+     * @param entryName the mapped name for diagnostics
+     * @param replaceLink whether the existing final symlink is to be replaced
+     * @return whether the entry was written
+     * @throws IOException if writing or installing the entry fails
      */
-    private boolean createSymlinkEntry(Path root, File link, String target, String entryName) throws IOException {
+    private boolean writeFileOrSymlink(
+            File directory,
+            Path destination,
+            InputStream contents,
+            String target,
+            String entryName,
+            boolean replaceLink)
+            throws IOException {
+        Path output = replaceLink ? Files.createTempFile(destination.getParent(), ".plexus-", ".tmp") : destination;
         try {
-            createSymbolicLink(link, new File(target));
+            if (StringUtils.isEmpty(target)) {
+                Files.copy(contents, output, REPLACE_EXISTING);
+            } else {
+                if (replaceLink) {
+                    Files.delete(output);
+                }
+                if (!createSymlinkEntry(resolveExtractionRoot(directory), output, destination, target, entryName)) {
+                    return false;
+                }
+            }
+            if (replaceLink) {
+                Files.move(output, destination, REPLACE_EXISTING);
+            }
+            return true;
+        } finally {
+            if (replaceLink) {
+                Files.deleteIfExists(output);
+            }
+        }
+    }
+
+    /**
+     * @param root the physical extraction root
+     * @param output the path at which to create the link
+     * @param destination the final path for a deferred copy
+     * @param target the archived link target
+     * @param entryName the mapped name for diagnostics
+     * @return {@code true} if the link exists on disk, {@code false} if it was skipped or deferred
+     * @throws IOException if the failure mode requires extraction to fail
+     */
+    private boolean createSymlinkEntry(Path root, Path output, Path destination, String target, String entryName)
+            throws IOException {
+        try {
+            createSymbolicLink(output.toFile(), new File(target));
             return true;
         } catch (IOException | UnsupportedOperationException e) {
             if (symlinkFailureMode == SymlinkFailureMode.FAIL) {
                 if (e instanceof IOException) {
                     throw (IOException) e;
                 }
-                throw new IOException("Cannot create symbolic link " + link, e);
+                throw new IOException("Cannot create symbolic link " + destination, e);
             }
             boolean copy = symlinkFailureMode == SymlinkFailureMode.COPY_TARGET && deferredSymlinks != null;
             getLogger()
@@ -678,7 +732,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
                             e.getMessage(),
                             copy ? "the link target will be copied instead" : "the entry is skipped");
             if (copy) {
-                deferredSymlinks.add(root, link, target, entryName);
+                deferredSymlinks.add(root, destination.toFile(), target, entryName);
             }
             return false;
         }
