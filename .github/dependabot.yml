@@ -21,6 +21,9 @@ updates:
       # container no consumer runs. See #460.
       - dependency-name: "com.google.inject:guice"
         versions: ["[6.0.0,)"]
+      # plexus-utils 4.x belongs to plexus-archiver 5 on master; this line stays on 3.x.
+      - dependency-name: "org.codehaus.plexus:plexus-utils"
+        versions: ["[4.0.0,)"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
