@@ -54,6 +54,39 @@ public class TarUnArchiver extends AbstractUnArchiver {
      */
     private UntarCompressionMethod compression = UntarCompressionMethod.NONE;
 
+    private boolean failOnSymlinkTraversal;
+
+    /**
+     * Controls rejection of intermediate symbolic links in selected, mapped extraction paths.
+     * The default is {@code false}, allowing contained directory symlinks as GNU tar does.
+     * When enabled, destinations are checked before overwrite decisions or filesystem changes.
+     * An offending entry throws {@link ArchiverException}, leaving earlier extracted entries in place.
+     * The configured destination directory is trusted, and symbolic-link entries remain allowed.
+     * Existing destination-containment checks apply with either setting.
+     *
+     * @param failOnSymlinkTraversal whether intermediate symbolic links cause extraction to fail
+     * @since 5.0.0
+     */
+    public void setFailOnSymlinkTraversal(boolean failOnSymlinkTraversal) {
+        this.failOnSymlinkTraversal = failOnSymlinkTraversal;
+    }
+
+    /**
+     * Returns whether intermediate symbolic links cause TAR extraction to fail.
+     *
+     * @return {@code true} when symlink traversal is rejected; {@code false} by default
+     * @since 5.0.0
+     */
+    public boolean isFailOnSymlinkTraversal() {
+        return failOnSymlinkTraversal;
+    }
+
+    /** Applies the TAR traversal setting while the shared resolver examines the entry's parents. */
+    @Override
+    protected boolean rejectIntermediateSymlinks() {
+        return failOnSymlinkTraversal;
+    }
+
     /**
      * Set decompression algorithm to use; default=none.
      * <p>
