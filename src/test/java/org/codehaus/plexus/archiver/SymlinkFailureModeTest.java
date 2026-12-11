@@ -33,9 +33,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Extraction when the file system refuses symbolic links, as Windows does without the symlink privilege.
@@ -212,6 +215,36 @@ class SymlinkFailureModeTest {
         assertThatThrownBy(unArchiver::extract)
                 .isInstanceOf(ArchiverException.class)
                 .hasRootCauseInstanceOf(AccessDeniedException.class);
+    }
+
+    /** A refused replacement leaves the old link intact, including when a deferred copy finds it occupied. */
+    @ParameterizedTest
+    @EnumSource(SymlinkFailureMode.class)
+    void refusedReplacementPreservesExistingLink(SymlinkFailureMode mode) throws Exception {
+        TarUnArchiver extractor = refusingTar(tar("link", "->new"));
+        Files.writeString(dest.resolve("old"), "old contents");
+        Files.writeString(dest.resolve("new"), "new contents");
+        Path link = dest.resolve("link");
+        try {
+            Files.createSymbolicLink(link, Path.of("old"));
+        } catch (IOException | UnsupportedOperationException e) {
+            assumeTrue(false, "Symbolic links unavailable: " + e);
+        }
+        extractor.setSymlinkFailureMode(mode);
+        if (mode == SymlinkFailureMode.FAIL) {
+            assertThatThrownBy(extractor::extract)
+                    .isInstanceOf(ArchiverException.class)
+                    .hasRootCauseInstanceOf(AccessDeniedException.class);
+        } else {
+            extractor.extract();
+        }
+        assertThat(Files.readSymbolicLink(link)).isEqualTo(Path.of("old"));
+        assertThat(read("old")).isEqualTo("old contents");
+        assertThat(read("new")).isEqualTo("new contents");
+        try (var children = Files.list(dest)) {
+            assertThat(children.map(path -> path.getFileName().toString()))
+                    .containsExactlyInAnyOrder("old", "new", "link");
+        }
     }
 
     @Test
