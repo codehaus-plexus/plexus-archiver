@@ -89,9 +89,9 @@ class JdkManifestFactory {
      * @param target The target manifest of the merge
      * @param section the section to be merged with this one.
      */
-    public static void mergeAttributes(java.util.jar.Attributes target, java.util.jar.Attributes section) {
+    public static void mergeAttributes(Attributes target, Attributes section) {
         for (Object o : section.keySet()) {
-            java.util.jar.Attributes.Name key = (Attributes.Name) o;
+            Attributes.Name key = (Attributes.Name) o;
             final Object value = section.get(o);
             // the merge file always wins
             target.put(key, value);

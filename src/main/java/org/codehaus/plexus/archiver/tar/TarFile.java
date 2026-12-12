@@ -8,6 +8,7 @@ import java.io.UncheckedIOException;
 import java.util.Enumeration;
 import java.util.NoSuchElementException;
 
+import org.apache.commons.compress.archivers.ArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.codehaus.plexus.archiver.ArchiveFile;
@@ -38,7 +39,7 @@ import static org.codehaus.plexus.archiver.util.Streams.bufferedInputStream;
  */
 public class TarFile implements ArchiveFile {
 
-    private final java.io.File file;
+    private final File file;
 
     private TarArchiveInputStream inputStream;
 
@@ -59,12 +60,12 @@ public class TarFile implements ArchiveFile {
      * current entry, then entries may be skipped.
      */
     @Override
-    public Enumeration<org.apache.commons.compress.archivers.ArchiveEntry> getEntries() throws IOException {
+    public Enumeration<ArchiveEntry> getEntries() throws IOException {
         if (inputStream != null) {
             close();
         }
         open();
-        return new Enumeration<org.apache.commons.compress.archivers.ArchiveEntry>() {
+        return new Enumeration<ArchiveEntry>() {
 
             boolean currentEntryValid;
 
@@ -81,7 +82,7 @@ public class TarFile implements ArchiveFile {
             }
 
             @Override
-            public org.apache.commons.compress.archivers.ArchiveEntry nextElement() {
+            public ArchiveEntry nextElement() {
                 if (currentEntry == null) {
                     throw new NoSuchElementException();
                 }
@@ -99,7 +100,7 @@ public class TarFile implements ArchiveFile {
     }
 
     @Override
-    public InputStream getInputStream(org.apache.commons.compress.archivers.ArchiveEntry entry) throws IOException {
+    public InputStream getInputStream(ArchiveEntry entry) throws IOException {
         return getInputStream(new TarArchiveEntry(entry.getName()));
     }
 

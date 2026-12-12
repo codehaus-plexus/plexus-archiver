@@ -196,15 +196,15 @@ class ManifestTest extends TestSupport {
     @Test
     void getDefaultManifest() throws Exception {
         java.util.jar.Manifest mf = Manifest.getDefaultManifest();
-        java.util.jar.Attributes mainAttributes = mf.getMainAttributes();
+        Attributes mainAttributes = mf.getMainAttributes();
         assertEquals(2, mainAttributes.size());
-        assertTrue(mainAttributes.containsKey(new java.util.jar.Attributes.Name("Manifest-Version")));
-        assertTrue(mainAttributes.containsKey(new java.util.jar.Attributes.Name("Created-By")));
+        assertTrue(mainAttributes.containsKey(new Attributes.Name("Manifest-Version")));
+        assertTrue(mainAttributes.containsKey(new Attributes.Name("Created-By")));
 
         mf = Manifest.getDefaultManifest(true);
         mainAttributes = mf.getMainAttributes();
         assertEquals(1, mainAttributes.size());
-        assertTrue(mainAttributes.containsKey(new java.util.jar.Attributes.Name("Manifest-Version")));
+        assertTrue(mainAttributes.containsKey(new Attributes.Name("Manifest-Version")));
     }
 
     void checkMultiLineAttribute(String in, String expected) throws Exception {

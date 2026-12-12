@@ -3,10 +3,13 @@ package org.codehaus.plexus.archiver.zip;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.commons.io.FileUtils;
 import org.codehaus.plexus.archiver.Archiver;
 import org.codehaus.plexus.archiver.TestSupport;
@@ -272,10 +275,8 @@ class ZipUnArchiverTest extends TestSupport {
         zipFile.getParentFile().mkdirs();
 
         // Create a simple zip file using Apache Commons Compress
-        try (org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream zos =
-                new org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream(zipFile)) {
-            org.apache.commons.compress.archivers.zip.ZipArchiveEntry entry =
-                    new org.apache.commons.compress.archivers.zip.ZipArchiveEntry("test-file.txt");
+        try (ZipArchiveOutputStream zos = new ZipArchiveOutputStream(zipFile)) {
+            ZipArchiveEntry entry = new ZipArchiveEntry("test-file.txt");
             // Set modification time to -1 to simulate unspecified modification time
             entry.setTime(-1);
             zos.putArchiveEntry(entry);
@@ -294,6 +295,6 @@ class ZipUnArchiverTest extends TestSupport {
         // Verify the file was extracted
         File extractedFile = new File(outputDirectory, "test-file.txt");
         assertTrue(extractedFile.exists());
-        assertEquals("Test content", new String(java.nio.file.Files.readAllBytes(extractedFile.toPath())));
+        assertEquals("Test content", new String(Files.readAllBytes(extractedFile.toPath())));
     }
 }

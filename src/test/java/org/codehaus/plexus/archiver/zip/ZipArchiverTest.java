@@ -41,6 +41,7 @@ import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
@@ -616,10 +617,10 @@ class ZipArchiverTest extends BasePlexusArchiverTest {
     void lookAtExtraZipFieldsFromMacos() throws Exception {
         InputStream fis = Streams.fileInputStream(new File("src/test/resources/zip-timestamp/macOsZipFile.zip"));
         ZipInputStream zis = new ZipInputStream(fis);
-        final java.util.zip.ZipEntry evenEntry = zis.getNextEntry();
+        final ZipEntry evenEntry = zis.getNextEntry();
         final ZipExtraField[] parse = ExtraFieldUtils.parse(evenEntry.getExtra());
         System.out.println(Arrays.asList(parse));
-        final java.util.zip.ZipEntry oddEntry = zis.getNextEntry();
+        final ZipEntry oddEntry = zis.getNextEntry();
 
         System.out.println(Arrays.asList(ExtraFieldUtils.parse(oddEntry.getExtra())));
 
@@ -649,10 +650,10 @@ class ZipArchiverTest extends BasePlexusArchiverTest {
 
         ByteArrayInputStream bais = new ByteArrayInputStream(baos.toByteArray());
         ZipInputStream zipInputStream = new ZipInputStream(bais);
-        final java.util.zip.ZipEntry oddEntry = zipInputStream.getNextEntry();
+        final ZipEntry oddEntry = zipInputStream.getNextEntry();
         System.out.println("oddEntry.getTime() = " + new Date(oddEntry.getTime()));
         System.out.println("oddEntry.getName() = " + oddEntry.getName());
-        final java.util.zip.ZipEntry evenEntry = zipInputStream.getNextEntry();
+        final ZipEntry evenEntry = zipInputStream.getNextEntry();
         System.out.println("evenEntry.getName() = " + evenEntry.getName());
         System.out.println("evenEntry.getTime() = " + new Date(evenEntry.getTime()));
     }
@@ -879,7 +880,7 @@ class ZipArchiverTest extends BasePlexusArchiverTest {
         archiver.addFile(pomFile, "another/nested/path/file.xml");
 
         // Collect entry names via getResources()
-        Set<String> entryNames = new java.util.HashSet<>();
+        Set<String> entryNames = new HashSet<>();
         ResourceIterator it = archiver.getResources();
         while (it.hasNext()) {
             entryNames.add(it.next().getName().replace(File.separatorChar, '/'));
