@@ -9,6 +9,7 @@ import java.util.Enumeration;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.commons.io.FileUtils;
 import org.codehaus.plexus.archiver.tar.TarArchiver;
 import org.codehaus.plexus.archiver.tar.TarLongFileMode;
@@ -35,10 +36,7 @@ class DuplicateFilesTest extends TestSupport {
 
         File archive = createArchive(archiver, "zip");
 
-        org.apache.commons.compress.archivers.zip.ZipFile zf =
-                org.apache.commons.compress.archivers.zip.ZipFile.builder()
-                        .setFile(archive)
-                        .get();
+        ZipFile zf = ZipFile.builder().setFile(archive).get();
 
         Enumeration<ZipArchiveEntry> e = zf.getEntries();
         int entryCount = 0;

@@ -26,6 +26,7 @@ import java.util.zip.GZIPOutputStream;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
+import org.apache.commons.compress.archivers.tar.TarConstants;
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream;
 import org.apache.commons.compress.compressors.snappy.FramedSnappyCompressorOutputStream;
 import org.apache.commons.compress.compressors.xz.XZCompressorOutputStream;
@@ -187,9 +188,8 @@ public class TarArchiver extends AbstractArchiver {
 
         int pathLength = vPath.length();
         TarArchiveEntry te;
-        if (!longFileMode.isGnuMode() && pathLength >= org.apache.commons.compress.archivers.tar.TarConstants.NAMELEN) {
-            int maxPosixPathLen = org.apache.commons.compress.archivers.tar.TarConstants.NAMELEN
-                    + org.apache.commons.compress.archivers.tar.TarConstants.PREFIXLEN;
+        if (!longFileMode.isGnuMode() && pathLength >= TarConstants.NAMELEN) {
+            int maxPosixPathLen = TarConstants.NAMELEN + TarConstants.PREFIXLEN;
             if (longFileMode.isPosixMode()) {
             } else if (longFileMode.isPosixWarnMode()) {
                 if (pathLength > maxPosixPathLen) {
@@ -205,10 +205,7 @@ public class TarArchiver extends AbstractArchiver {
                 getLogger().info("Omitting: " + vPath);
                 return;
             } else if (longFileMode.isWarnMode()) {
-                getLogger()
-                        .warn("Entry: " + vPath + " longer than "
-                                + org.apache.commons.compress.archivers.tar.TarConstants.NAMELEN
-                                + " characters.");
+                getLogger().warn("Entry: " + vPath + " longer than " + TarConstants.NAMELEN + " characters.");
                 if (!longWarningGiven) {
                     getLogger()
                             .warn("Resulting tar file can only be processed "
@@ -216,9 +213,8 @@ public class TarArchiver extends AbstractArchiver {
                     longWarningGiven = true;
                 }
             } else if (longFileMode.isFailMode()) {
-                throw new ArchiverException("Entry: " + vPath + " longer than "
-                        + org.apache.commons.compress.archivers.tar.TarConstants.NAMELEN
-                        + " characters.");
+                throw new ArchiverException(
+                        "Entry: " + vPath + " longer than " + TarConstants.NAMELEN + " characters.");
             } else {
                 throw new IllegalStateException("Non gnu mode should never get here?");
             }
