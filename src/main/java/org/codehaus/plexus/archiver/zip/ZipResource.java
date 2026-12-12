@@ -19,7 +19,7 @@ import org.codehaus.plexus.components.io.resources.PlexusIoResource;
 
 public class ZipResource extends AbstractPlexusIoResource implements ResourceAttributeSupplier {
 
-    private final org.apache.commons.compress.archivers.zip.ZipFile zipFile;
+    private final ZipFile zipFile;
 
     private final ZipArchiveEntry entry;
 
