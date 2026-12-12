@@ -79,12 +79,11 @@ public abstract class AbstractZipUnArchiver extends AbstractUnArchiver {
 
     private static class ZipEntryFileInfo implements PlexusIoResource {
 
-        private final org.apache.commons.compress.archivers.zip.ZipFile zipFile;
+        private final ZipFile zipFile;
 
         private final ZipArchiveEntry zipEntry;
 
-        ZipEntryFileInfo(
-                final org.apache.commons.compress.archivers.zip.ZipFile zipFile, final ZipArchiveEntry zipEntry) {
+        ZipEntryFileInfo(final ZipFile zipFile, final ZipArchiveEntry zipEntry) {
             this.zipFile = zipFile;
             this.zipEntry = zipEntry;
         }

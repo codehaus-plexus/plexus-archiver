@@ -19,6 +19,7 @@ package org.codehaus.plexus.archiver.jar;
 import java.io.InputStream;
 
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.codehaus.plexus.archiver.Archiver;
 import org.codehaus.plexus.archiver.TestSupport;
 import org.junit.jupiter.api.Test;
@@ -55,10 +56,7 @@ class IndexTest extends TestSupport {
         archiver2.createArchive();
 
         // read the index file back and check it looks like it ought to
-        org.apache.commons.compress.archivers.zip.ZipFile zf =
-                org.apache.commons.compress.archivers.zip.ZipFile.builder()
-                        .setFile(archiver2.getDestFile())
-                        .get();
+        ZipFile zf = ZipFile.builder().setFile(archiver2.getDestFile()).get();
 
         ZipArchiveEntry indexEntry = zf.getEntry("META-INF/INDEX.LIST");
         assertNotNull(indexEntry);
@@ -110,10 +108,7 @@ class IndexTest extends TestSupport {
         archiver2.createArchive();
 
         // read the index file back and check it looks like it ought to
-        org.apache.commons.compress.archivers.zip.ZipFile zf =
-                org.apache.commons.compress.archivers.zip.ZipFile.builder()
-                        .setFile(archiver2.getDestFile())
-                        .get();
+        ZipFile zf = ZipFile.builder().setFile(archiver2.getDestFile()).get();
 
         ZipArchiveEntry indexEntry = zf.getEntry("META-INF/INDEX.LIST");
         assertNotNull(indexEntry);
