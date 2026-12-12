@@ -23,11 +23,14 @@ import java.io.InputStream;
 import java.io.Reader;
 import java.io.StringWriter;
 import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Enumeration;
 import java.util.Hashtable;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.StringTokenizer;
 import java.util.Vector;
@@ -128,7 +131,7 @@ public class Manifest extends java.util.jar.Manifest implements Iterable<String>
         /**
          * The attribute's value
          */
-        private Vector<String> values = new Vector<String>();
+        private List<String> values = new ArrayList<>();
 
         /**
          * For multivalued attributes, this is the index of the attribute
@@ -231,10 +234,10 @@ public class Manifest extends java.util.jar.Manifest implements Iterable<String>
          */
         public void setValue(String value) {
             if (currentIndex >= values.size()) {
-                values.addElement(value);
+                values.add(value);
                 currentIndex = values.size() - 1;
             } else {
-                values.setElementAt(value, currentIndex);
+                values.set(currentIndex, value);
             }
         }
 
@@ -309,13 +312,13 @@ public class Manifest extends java.util.jar.Manifest implements Iterable<String>
          */
         private void writeLine(Writer writer, String line) throws IOException {
             // Make sure we have at most 70 bytes in UTF-8 as specified excluding line break
-            while (line.getBytes("UTF-8").length > MAX_SECTION_LENGTH) {
+            while (line.getBytes(StandardCharsets.UTF_8).length > MAX_SECTION_LENGTH) {
                 // Try to find a MAX_SECTION_LENGTH
                 // Use the minimum because we operate on at most chars and not bytes here otherwise
                 // if we have more bytes than chars we will die in an IndexOutOfBoundsException.
                 int breakIndex = Math.min(line.length(), MAX_SECTION_LENGTH);
                 String section = line.substring(0, breakIndex);
-                while (section.getBytes("UTF-8").length > MAX_SECTION_LENGTH && breakIndex > 0) {
+                while (section.getBytes(StandardCharsets.UTF_8).length > MAX_SECTION_LENGTH && breakIndex > 0) {
                     breakIndex--;
                     section = line.substring(0, breakIndex);
                 }
@@ -410,7 +413,7 @@ public class Manifest extends java.util.jar.Manifest implements Iterable<String>
         /**
          * Index used to retain the attribute ordering
          */
-        private Vector<String> attributeIndex = new Vector<String>();
+        private List<String> attributeIndex = new ArrayList<>();
 
         /**
          * The name of the section; optional -default is the main section.
@@ -530,7 +533,7 @@ public class Manifest extends java.util.jar.Manifest implements Iterable<String>
             String attributeKey = attribute.getKey();
             attributes.put(attributeKey, attribute);
             if (!attributeIndex.contains(attributeKey)) {
-                attributeIndex.addElement(attributeKey);
+                attributeIndex.add(attributeKey);
             }
         }
 
@@ -761,7 +764,7 @@ public class Manifest extends java.util.jar.Manifest implements Iterable<String>
         ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
         super.write(byteArrayOutputStream);
         // We know that UTF-8 is the encoding of the JAR file specification
-        writer.write(byteArrayOutputStream.toString("UTF-8"));
+        writer.write(byteArrayOutputStream.toString(StandardCharsets.UTF_8));
     }
 
     /**
@@ -787,14 +790,14 @@ public class Manifest extends java.util.jar.Manifest implements Iterable<String>
      * @return an enumeration of warning strings
      */
     Enumeration<String> getWarnings() {
-        Vector<String> warnings = new Vector<String>();
+        List<String> warnings = new ArrayList<>();
 
         Enumeration<String> warnEnum = mainSection.getWarnings();
         while (warnEnum.hasMoreElements()) {
-            warnings.addElement(warnEnum.nextElement());
+            warnings.add(warnEnum.nextElement());
         }
 
-        return warnings.elements();
+        return Collections.enumeration(warnings);
     }
 
     /**

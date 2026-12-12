@@ -42,7 +42,7 @@ class TarUnArchiverTest extends TestSupport {
         assertEquals(
                 exists,
                 f0.exists(),
-                String.format("Did %s expect to find %s file", exists ? "" : "NOT", f0.getAbsoluteFile()));
+                "Did %s expect to find %s file".formatted(exists ? "" : "NOT", f0.getAbsoluteFile()));
     }
 
     @Test
