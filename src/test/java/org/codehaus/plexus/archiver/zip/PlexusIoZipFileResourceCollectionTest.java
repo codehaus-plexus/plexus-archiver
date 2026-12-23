@@ -13,6 +13,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 
+import org.apache.commons.io.IOUtils;
 import org.codehaus.plexus.archiver.TestSupport;
 import org.codehaus.plexus.components.io.functions.SymlinkDestinationSupplier;
 import org.codehaus.plexus.components.io.resources.PlexusIoResource;
@@ -63,7 +64,7 @@ class PlexusIoZipFileResourceCollectionTest extends TestSupport {
             final PlexusIoResource next = entries.next();
             if (next.getName().endsWith("MANIFEST.MF")) {
                 final InputStream contents1 = next.getContents();
-                final String manifest = new String(contents1.readAllBytes(), StandardCharsets.UTF_8);
+                final String manifest = IOUtils.toString(contents1, StandardCharsets.UTF_8);
                 assertTrue(manifest.contains("bogs=fus"));
                 contents1.close();
             }

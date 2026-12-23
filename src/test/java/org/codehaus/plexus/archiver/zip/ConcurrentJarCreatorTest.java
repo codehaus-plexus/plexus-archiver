@@ -96,7 +96,7 @@ class ConcurrentJarCreatorTest {
             mos.putArchiveEntry(za);
             if (file.isFile()) {
                 try (InputStream input = Files.newInputStream(file.toPath())) {
-                    input.transferTo(mos);
+                    Files.copy(file.toPath(), mos);
                 }
             }
             mos.closeArchiveEntry();
