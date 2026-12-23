@@ -18,6 +18,7 @@ package org.codehaus.plexus.archiver.zip;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.util.Random;
 
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +38,20 @@ class OffloadingOutputStreamTest {
             if (streamFile != null) {
                 Files.delete(streamFile.toPath());
             }
+        }
+    }
+
+    @Test
+    void contentLargerThanTheInitialBufferStaysInMemoryBelowTheThreshold() throws Exception {
+        byte[] content = new byte[50_000];
+        new Random(1).nextBytes(content);
+
+        try (OffloadingOutputStream stream = new OffloadingOutputStream(100_000, "test", "test")) {
+            stream.write(content);
+            stream.close();
+
+            assertThat(stream.getFile()).isNull();
+            assertThat(stream.getInputStream()).hasBinaryContent(content);
         }
     }
 }
