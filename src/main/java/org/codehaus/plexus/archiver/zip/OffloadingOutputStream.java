@@ -32,6 +32,7 @@ import org.codehaus.plexus.archiver.util.Streams;
  * Offloads to disk when a given memory consumption has been reached
  */
 class OffloadingOutputStream extends ThresholdingOutputStream {
+    private static final int MAX_INITIAL_BUFFER_SIZE = 8192;
 
     // ----------------------------------------------------------- Data members
 
@@ -81,7 +82,8 @@ class OffloadingOutputStream extends ThresholdingOutputStream {
             throw new IllegalArgumentException("Temporary file prefix is missing");
         }
 
-        memoryOutputStream = new ByteArrayOutputStream(threshold / 10);
+        // Start small: an archive opens several of these streams, and most of them stay almost empty
+        memoryOutputStream = new ByteArrayOutputStream(Math.min(threshold / 10, MAX_INITIAL_BUFFER_SIZE));
         currentOutputStream = memoryOutputStream;
         this.prefix = prefix;
         this.suffix = suffix;
