@@ -764,7 +764,7 @@ public class Manifest extends java.util.jar.Manifest implements Iterable<String>
         ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
         super.write(byteArrayOutputStream);
         // We know that UTF-8 is the encoding of the JAR file specification
-        writer.write(byteArrayOutputStream.toString(StandardCharsets.UTF_8));
+        writer.write(byteArrayOutputStream.toString(StandardCharsets.UTF_8.name()));
     }
 
     /**
