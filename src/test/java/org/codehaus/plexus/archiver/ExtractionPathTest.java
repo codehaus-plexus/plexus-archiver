@@ -18,12 +18,14 @@ package org.codehaus.plexus.archiver;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystemLoopException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.stream.Stream;
@@ -36,6 +38,7 @@ import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
+import org.apache.commons.io.IOUtils;
 import org.codehaus.plexus.archiver.gzip.GZipUnArchiver;
 import org.codehaus.plexus.archiver.jar.JarUnArchiver;
 import org.codehaus.plexus.archiver.tar.TarUnArchiver;
@@ -146,7 +149,7 @@ class ExtractionPathTest {
                 .directory(directory.toFile())
                 .redirectErrorStream(true)
                 .start();
-        String output = new String(mklink.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        String output = IOUtils.toString(mklink.getInputStream(), StandardCharsets.UTF_8);
         assertEquals(0, mklink.waitFor(), output);
         return directory.resolve("assets");
     }
@@ -293,7 +296,7 @@ class ExtractionPathTest {
             assertFalse(Files.exists(root.resolve("dir")));
         } else {
             extractMember(format, root, name, Kind.FILE, "content");
-            assertEquals("content", Files.readString(root.resolve(name)));
+            assertEquals("content", readString(root.resolve(name)));
         }
     }
 
@@ -311,7 +314,7 @@ class ExtractionPathTest {
         Path outside = Files.createDirectory(temp.resolve("outside"));
         symlink(root.resolve("redirect"), outside);
         assertThrows(ArchiverException.class, () -> extract(format, root, "redirect/new/entry", kind, "replacement"));
-        try (var files = Files.list(outside)) {
+        try (Stream<Path> files = Files.list(outside)) {
             assertEquals(0, files.count());
         }
         assertTrue(Files.isSymbolicLink(root.resolve("redirect")));
@@ -328,10 +331,10 @@ class ExtractionPathTest {
     void rejectsOutsideParentWithoutChangingExistingFile(Format format) throws Exception {
         Path root = Files.createDirectory(temp.resolve("root"));
         Path outside = Files.createDirectory(temp.resolve("outside"));
-        Path file = Files.writeString(outside.resolve("file"), "original");
+        Path file = writeString(outside.resolve("file"), "original");
         symlink(root.resolve("redirect"), outside);
         assertThrows(ArchiverException.class, () -> extract(format, root, "redirect/file", Kind.FILE, "replacement"));
-        assertEquals("original", Files.readString(file));
+        assertEquals("original", readString(file));
     }
 
     /**
@@ -344,12 +347,12 @@ class ExtractionPathTest {
     @EnumSource(Format.class)
     void rejectsRegularFileAsParent(Format format) throws Exception {
         Path root = Files.createDirectory(temp.resolve("root"));
-        Path parent = Files.writeString(root.resolve("parent"), "original");
+        Path parent = writeString(root.resolve("parent"), "original");
 
         ArchiverException failure =
                 assertThrows(ArchiverException.class, () -> extract(format, root, "parent/file", Kind.FILE, "content"));
         assertInstanceOf(NotDirectoryException.class, failure.getCause());
-        assertEquals("original", Files.readString(parent));
+        assertEquals("original", readString(parent));
     }
 
     /**
@@ -363,14 +366,14 @@ class ExtractionPathTest {
         try (GZIPOutputStream gzip = new GZIPOutputStream(Files.newOutputStream(source))) {
             gzip.write("content".getBytes(StandardCharsets.UTF_8));
         }
-        Path parent = Files.writeString(temp.resolve("parent"), "original");
+        Path parent = writeString(temp.resolve("parent"), "original");
         GZipUnArchiver extractor = new GZipUnArchiver(source.toFile());
         extractor.setDestFile(parent.resolve("file").toFile());
 
         ArchiverException failure = assertThrows(ArchiverException.class, extractor::extract);
         assertEquals("Cannot resolve extraction destination", failure.getMessage());
         assertInstanceOf(NotDirectoryException.class, failure.getCause());
-        assertEquals("original", Files.readString(parent));
+        assertEquals("original", readString(parent));
     }
 
     /**
@@ -390,23 +393,23 @@ class ExtractionPathTest {
         Path expected = (contained ? root : outside).resolve("file.txt");
         String rooted = "\\" + root.getRoot().relativize(expected);
         String name = spelling.equals("rooted-forward") ? rooted.replace('\\', '/') : rooted;
-        Path path = Path.of(name);
+        Path path = Paths.get(name);
         assertFalse(path.isAbsolute());
         assertNotNull(path.getRoot());
         if (contained) {
             extract(format, root, name, Kind.FILE, "content");
-            assertEquals("content", Files.readString(expected));
-            try (var files = Files.list(root)) {
+            assertEquals("content", readString(expected));
+            try (Stream<Path> files = Files.list(root)) {
                 assertEquals(1, files.count());
             }
         } else {
             assertThrows(ArchiverException.class, () -> extract(format, root, name, Kind.FILE, "content"));
             assertFalse(Files.exists(expected));
-            try (var files = Files.list(root)) {
+            try (Stream<Path> files = Files.list(root)) {
                 assertEquals(0, files.count());
             }
         }
-        try (var files = Files.list(outside)) {
+        try (Stream<Path> files = Files.list(outside)) {
             assertEquals(0, files.count());
         }
     }
@@ -425,13 +428,13 @@ class ExtractionPathTest {
         String volume = root.getRoot().toString();
         assumeTrue(volume.length() == 3 && volume.charAt(1) == ':', "Requires a drive-letter destination");
         String drive = volume.substring(0, 2);
-        Path driveDirectory = Path.of(drive).toAbsolutePath();
+        Path driveDirectory = Paths.get(drive).toAbsolutePath();
         assertNotEquals(driveDirectory, root);
 
         Path expected = root.resolve("file.txt");
         String contained = drive + driveDirectory.relativize(expected);
         extract(format, root, contained, Kind.FILE, "content");
-        assertEquals("content", Files.readString(expected));
+        assertEquals("content", readString(expected));
 
         // A bare filename on the same drive is relative to the drive directory, outside the extraction root.
         String bareName = temp.getFileName() + "-outside.txt";
@@ -450,13 +453,13 @@ class ExtractionPathTest {
     void acceptsAliasesWithMissingDescendants(Format format) throws Exception {
         Path root = Files.createDirectory(temp.resolve("root"));
         Path real = Files.createDirectory(root.resolve("real"));
-        symlink(root.resolve("redirect"), Path.of("real"));
+        symlink(root.resolve("redirect"), Paths.get("real"));
         Path alias = temp.resolve("alias");
         symlink(alias, root);
         extract(format, alias, "redirect/new/file", Kind.FILE, "relative");
         extract(format, alias, alias.resolve("redirect/other/file").toString(), Kind.FILE, "absolute");
-        assertEquals("relative", Files.readString(real.resolve("new/file")));
-        assertEquals("absolute", Files.readString(real.resolve("other/file")));
+        assertEquals("relative", readString(real.resolve("new/file")));
+        assertEquals("absolute", readString(real.resolve("other/file")));
     }
 
     /**
@@ -518,7 +521,7 @@ class ExtractionPathTest {
     private AbstractUnArchiver extractAssets(Format format, Path root, Path logo, boolean explicitDirectory)
             throws IOException {
         Path archive = Files.createTempFile(temp, "assets", ".archive");
-        try (var bytes = Files.newOutputStream(archive);
+        try (OutputStream bytes = Files.newOutputStream(archive);
                 ArchiveOutputStream<ArchiveEntry> out =
                         ArchiveStreamFactory.DEFAULT.createArchiveOutputStream(format.name(), bytes)) {
             if (explicitDirectory) {
@@ -552,11 +555,11 @@ class ExtractionPathTest {
         Path assets = useJunction ? assetsJunction(root, target) : target;
         try {
             for (boolean explicitDirectory : new boolean[] {false, true}) {
-                Path logo = Files.writeString(temp.resolve("logo.png"), explicitDirectory ? "explicit" : "implicit");
+                Path logo = writeString(temp.resolve("logo.png"), explicitDirectory ? "explicit" : "implicit");
                 AbstractUnArchiver extractor = extractAssets(format, root, logo, explicitDirectory);
                 assertEquals(0, extractor.casingMessageEmitted.get());
                 assertTrue(Files.isSameFile(assets, target));
-                assertEquals(Files.readString(logo), Files.readString(target.resolve("logo.png")));
+                assertEquals(readString(logo), readString(target.resolve("logo.png")));
             }
         } finally {
             if (useJunction) {
@@ -574,7 +577,7 @@ class ExtractionPathTest {
     void doesNotWarnAboutCasingThroughDirectorySymlink() throws Exception {
         Path target = Files.createDirectory(temp.resolve("target"));
         symlink(temp.resolve("assets"), target);
-        Path logo = Files.writeString(target.resolve("logo.png"), "existing");
+        Path logo = writeString(target.resolve("logo.png"), "existing");
         AbstractUnArchiver extractor = extractAssets(Format.ZIP, temp, logo, false);
         assertEquals(0, extractor.casingMessageEmitted.get());
     }
@@ -588,7 +591,7 @@ class ExtractionPathTest {
     @EnabledOnOs(OS.WINDOWS)
     void warnsForDifferentFileCasingUnderJunction() throws Exception {
         Path target = Files.createDirectory(temp.resolve("target"));
-        Path logo = Files.writeString(target.resolve("LOGO.PNG"), "existing");
+        Path logo = writeString(target.resolve("LOGO.PNG"), "existing");
         assumeTrue(Files.exists(target.resolve("logo.png")), "Requires a case-insensitive directory");
         Path assets = assetsJunction(temp, target);
         try {
@@ -639,7 +642,7 @@ class ExtractionPathTest {
     void protectsExistingJunctionDuringExtraction(Format format) throws Exception {
         Path root = Files.createDirectory(temp.resolve("root"));
         Path target = Files.createDirectory(temp.resolve("target"));
-        Path marker = Files.writeString(target.resolve("keep"), "original");
+        Path marker = writeString(target.resolve("keep"), "original");
         Path assets = assetsJunction(root, target);
         try {
             // The target is contained when extracting into temp, but outside the narrower root.
@@ -652,7 +655,7 @@ class ExtractionPathTest {
                     assertThrows(ArchiverException.class, () -> extract(format, root, "assets/", Kind.DIRECTORY, ""));
             assertTrue(outside.getMessage().contains("outside of the target directory"), outside::getMessage);
             assertTrue(Files.isSameFile(assets, target));
-            assertEquals("original", Files.readString(marker));
+            assertEquals("original", readString(marker));
         } finally {
             Files.delete(assets);
         }
@@ -675,8 +678,8 @@ class ExtractionPathTest {
         Path root = lexical.resolve("hop/../only");
         extract(format, root, "file", Kind.FILE, "content");
         extract(format, root, root.resolve("absolute").toString(), Kind.FILE, "mapped");
-        assertEquals("content", Files.readString(destination.resolve("file")));
-        assertEquals("mapped", Files.readString(destination.resolve("absolute")));
+        assertEquals("content", readString(destination.resolve("file")));
+        assertEquals("mapped", readString(destination.resolve("absolute")));
         assertFalse(Files.exists(lexical.resolve("only")));
     }
 
@@ -691,7 +694,7 @@ class ExtractionPathTest {
     @Timeout(5)
     void rejectsSymlinkCycles(Format format) throws Exception {
         Path root = Files.createDirectory(temp.resolve("root"));
-        symlink(root.resolve("loop"), Path.of("loop"));
+        symlink(root.resolve("loop"), Paths.get("loop"));
         Throwable error =
                 assertThrows(ArchiverException.class, () -> extract(format, root, "loop/file", Kind.FILE, "content"));
         while (error.getCause() != null) {
@@ -712,10 +715,10 @@ class ExtractionPathTest {
         Path root = Files.createDirectory(temp.resolve("root"));
         Path real = Files.createDirectory(root.resolve("real"));
         for (int i = 64; i >= 0; i--) {
-            symlink(root.resolve("link" + i), Path.of(i == 64 ? "real" : "link" + (i + 1)));
+            symlink(root.resolve("link" + i), Paths.get(i == 64 ? "real" : "link" + (i + 1)));
         }
         extract(format, root, "link1/accepted", Kind.FILE, "content");
-        assertEquals("content", Files.readString(real.resolve("accepted")));
+        assertEquals("content", readString(real.resolve("accepted")));
         Throwable error = assertThrows(
                 ArchiverException.class, () -> extract(format, root, "link0/rejected", Kind.FILE, "content"));
         while (error.getCause() != null) {
@@ -723,5 +726,13 @@ class ExtractionPathTest {
         }
         assertInstanceOf(FileSystemLoopException.class, error);
         assertFalse(Files.exists(real.resolve("rejected")));
+    }
+
+    private static String readString(Path file) throws IOException {
+        return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+    }
+
+    private static Path writeString(Path file, String content) throws IOException {
+        return Files.write(file, content.getBytes(StandardCharsets.UTF_8));
     }
 }

@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -155,7 +156,7 @@ class ExtractionPathCacheTest {
             assertArrayEquals(new byte[] {1}, Files.readAllBytes(root.resolve("saved/first")));
         };
         extractor.run(explicitDirectory);
-        try (var files = Files.list(outside)) {
+        try (Stream<Path> files = Files.list(outside)) {
             assertEquals(0, files.count());
         }
     }
@@ -202,7 +203,7 @@ class ExtractionPathCacheTest {
             assertThrows(ArchiverException.class, () -> current.write("missing/new/file"));
         };
         extractor.run(explicitDirectory);
-        try (var files = Files.list(outside)) {
+        try (Stream<Path> files = Files.list(outside)) {
             assertEquals(0, files.count());
         }
     }
@@ -244,7 +245,7 @@ class ExtractionPathCacheTest {
         extractor.run(explicitDirectory);
         assertTrue(Files.exists(first.resolve("reused")));
         assertFalse(Files.exists(second.resolve("reused")));
-        try (var files = Files.list(outside)) {
+        try (Stream<Path> files = Files.list(outside)) {
             assertEquals(0, files.count());
         }
     }
