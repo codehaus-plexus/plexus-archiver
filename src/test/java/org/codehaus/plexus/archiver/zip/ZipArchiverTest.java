@@ -88,6 +88,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.codehaus.plexus.archiver.TestFiles.readString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -841,7 +842,7 @@ class ZipArchiverTest extends BasePlexusArchiverTest {
         if (overwrite) {
             unArchiver.extract();
             assertTrue(Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS));
-            assertEquals("“content”", Files.readString(entry));
+            assertEquals("“content”", readString(entry));
         } else {
             ArchiverException exception = assertThrows(ArchiverException.class, unArchiver::extract);
             assertEquals("Entry is outside of the target directory (entry1)", exception.getMessage());

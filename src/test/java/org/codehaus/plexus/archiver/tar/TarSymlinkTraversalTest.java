@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -46,6 +47,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.codehaus.plexus.archiver.TestFiles.readString;
+import static org.codehaus.plexus.archiver.TestFiles.writeString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -54,19 +57,44 @@ class TarSymlinkTraversalTest {
     Path temp;
 
     /** Describes independently constructed headers; value is either regular contents or a link target. */
-    private record Member(String name, char type, String value) {}
+    private static final class Member {
+        private final String name;
+        private final char type;
+        private final String value;
+
+        private Member(String name, char type, String value) {
+            this.name = name;
+            this.type = type;
+            this.value = value;
+        }
+    }
 
     /** Writes a fixture directly through the selected compressor, without using the production writer. */
     private Path archive(TarUnArchiver.UntarCompressionMethod compression, Member... members) throws Exception {
         Path archive = Files.createTempFile(temp, "symlinks", ".tar");
-        String algorithm = switch (compression) {
-            case NONE -> null;
-            case GZIP -> "gz";
-            case BZIP2 -> "bzip2";
-            case SNAPPY -> "snappy-framed";
-            case XZ -> "xz";
-            case ZSTD -> "zstd";
-        };
+        String algorithm;
+        switch (compression) {
+            case NONE:
+                algorithm = null;
+                break;
+            case GZIP:
+                algorithm = "gz";
+                break;
+            case BZIP2:
+                algorithm = "bzip2";
+                break;
+            case SNAPPY:
+                algorithm = "snappy-framed";
+                break;
+            case XZ:
+                algorithm = "xz";
+                break;
+            case ZSTD:
+                algorithm = "zstd";
+                break;
+            default:
+                throw new IllegalArgumentException("Unexpected compression method " + compression);
+        }
         try (OutputStream file = Files.newOutputStream(archive);
                 OutputStream encoded = algorithm == null
                         ? file
@@ -104,20 +132,35 @@ class TarSymlinkTraversalTest {
 
     /** Checks actual link capabilities, so unsupported filesystems skip only the affected cases. */
     private void requireSymlinks() throws IOException {
-        Path original = Files.writeString(temp.resolve("probe"), "probe");
+        Path original = writeString(temp.resolve("probe"), "probe");
         symlink(temp.resolve("probe-symlink"), original);
     }
 
     /** Covers the inherited setting on each concrete compressed TAR extractor. */
     private TarUnArchiver extractor(Path archive, Path output, TarUnArchiver.UntarCompressionMethod compression) {
-        TarUnArchiver extractor = switch (compression) {
-            case NONE -> new TarUnArchiver();
-            case GZIP -> new TarGZipUnArchiver();
-            case BZIP2 -> new TarBZip2UnArchiver();
-            case SNAPPY -> new TarSnappyUnArchiver();
-            case XZ -> new TarXZUnArchiver();
-            case ZSTD -> new TarZstdUnArchiver();
-        };
+        TarUnArchiver extractor;
+        switch (compression) {
+            case NONE:
+                extractor = new TarUnArchiver();
+                break;
+            case GZIP:
+                extractor = new TarGZipUnArchiver();
+                break;
+            case BZIP2:
+                extractor = new TarBZip2UnArchiver();
+                break;
+            case SNAPPY:
+                extractor = new TarSnappyUnArchiver();
+                break;
+            case XZ:
+                extractor = new TarXZUnArchiver();
+                break;
+            case ZSTD:
+                extractor = new TarZstdUnArchiver();
+                break;
+            default:
+                throw new IllegalArgumentException("Unexpected compression method " + compression);
+        }
         extractor.setSourceFile(archive.toFile());
         extractor.setDestDirectory(output.toFile());
         return extractor;
@@ -149,10 +192,10 @@ class TarSymlinkTraversalTest {
             assertTrue(error.getMessage().contains("destination 'redirect/file'"));
             assertTrue(error.getMessage()
                     .contains("symbolic link '" + output.toRealPath().resolve("redirect") + "'"));
-            assertEquals("original", Files.readString(output.resolve("real/file")));
+            assertEquals("original", readString(output.resolve("real/file")));
         } else {
             extractor.extract();
-            assertEquals("changed!", Files.readString(output.resolve("real/file")));
+            assertEquals("changed!", readString(output.resolve("real/file")));
         }
         assertTrue(Files.isSymbolicLink(output.resolve("redirect")));
     }
@@ -202,7 +245,7 @@ class TarSymlinkTraversalTest {
         }
         extractor.extract();
         assertEquals(2, mappings.get());
-        assertEquals("content", Files.readString(output.resolve("mapped/logical.txt")));
+        assertEquals("content", readString(output.resolve("mapped/logical.txt")));
     }
 
     /** Both traversal settings report an invalid mapper result with its original spelling and cause. */
@@ -239,7 +282,7 @@ class TarSymlinkTraversalTest {
             assertFalse(Files.exists(output.resolve("dir")));
         } else {
             extractor.extract();
-            assertEquals("content", Files.readString(output.resolve(name)));
+            assertEquals("content", readString(output.resolve(name)));
         }
     }
 
@@ -248,7 +291,7 @@ class TarSymlinkTraversalTest {
         String volume = destination.getRoot().toString();
         assumeTrue(volume.length() == 3 && volume.charAt(1) == ':', "Requires a drive-letter destination");
         String drive = volume.substring(0, 2);
-        Path workingDirectory = Path.of(drive).toAbsolutePath();
+        Path workingDirectory = Paths.get(drive).toAbsolutePath();
         return drive + workingDirectory.relativize(destination);
     }
 
@@ -263,10 +306,10 @@ class TarSymlinkTraversalTest {
         extractor.setFailOnSymlinkTraversal(reject);
         Path file = output.resolve("file.txt");
         String mapped = driveRelativeName(file);
-        assertNotEquals(file, output.resolve(Path.of(mapped)));
+        assertNotEquals(file, output.resolve(Paths.get(mapped)));
         extractor.setFileMappers(new FileMapper[] {name -> mapped});
         extractor.extract();
-        assertEquals("content", Files.readString(file));
+        assertEquals("content", readString(file));
 
         Path outside = temp.resolve("outside.txt").toAbsolutePath();
         extractor.setFileMappers(new FileMapper[] {name -> driveRelativeName(outside)});
@@ -294,7 +337,7 @@ class TarSymlinkTraversalTest {
             assertFalse(Files.exists(target.resolve("logo")));
         } else {
             extractor.extract();
-            assertEquals("content", Files.readString(target.resolve("logo")));
+            assertEquals("content", readString(target.resolve("logo")));
         }
     }
 
@@ -313,7 +356,7 @@ class TarSymlinkTraversalTest {
     void checksMappedPathsBeforeNormalization(String mapped) throws Exception {
         Path output = Files.createDirectory(temp.resolve("output"));
         Files.createDirectory(output.resolve("real"));
-        symlink(output.resolve("redirect"), Path.of("real"));
+        symlink(output.resolve("redirect"), Paths.get("real"));
         Path source = archive(
                 TarUnArchiver.UntarCompressionMethod.NONE,
                 new Member("before", '0', "before"),
@@ -325,8 +368,8 @@ class TarSymlinkTraversalTest {
         assertTrue(error.getMessage().contains("entry 'logical'"));
         assertTrue(error.getMessage().contains("destination '" + mapped + "'"));
         assertTrue(error.getMessage().contains("symbolic link"));
-        assertEquals("before", Files.readString(output.resolve("before")));
-        try (var children = Files.list(output.resolve("real"))) {
+        assertEquals("before", readString(output.resolve("before")));
+        try (Stream<Path> children = Files.list(output.resolve("real"))) {
             assertEquals(0, children.count());
         }
         assertFalse(Files.exists(output.resolve("file")));
@@ -349,7 +392,7 @@ class TarSymlinkTraversalTest {
         ArchiverException error = assertThrows(ArchiverException.class, extractor::extract);
         assertTrue(error.getMessage().contains("destination 'redirect/new/entry"));
         assertFalse(Files.exists(output.resolve("real/new")));
-        assertEquals("original", Files.readString(output.resolve("real/file")));
+        assertEquals("original", readString(output.resolve("real/file")));
     }
 
     /** Selection skips unsafe entries, but overwrite policy does not bypass validation of selected paths. */
@@ -358,8 +401,8 @@ class TarSymlinkTraversalTest {
     void selectionAndOverwrite(boolean excluded) throws Exception {
         Path output = Files.createDirectory(temp.resolve("output"));
         Files.createDirectory(output.resolve("real"));
-        Files.writeString(output.resolve("real/file"), "existing");
-        symlink(output.resolve("redirect"), Path.of("real"));
+        writeString(output.resolve("real/file"), "existing");
+        symlink(output.resolve("redirect"), Paths.get("real"));
         Path source = archive(
                 TarUnArchiver.UntarCompressionMethod.NONE,
                 new Member("redirect/file", '0', "replacement"),
@@ -371,12 +414,12 @@ class TarSymlinkTraversalTest {
             extractor.setFileSelectors(
                     new FileSelector[] {file -> !file.getName().equals("redirect/file")});
             extractor.extract();
-            assertEquals("after", Files.readString(output.resolve("after")));
+            assertEquals("after", readString(output.resolve("after")));
         } else {
             assertThrows(ArchiverException.class, extractor::extract);
             assertFalse(Files.exists(output.resolve("after")));
         }
-        assertEquals("existing", Files.readString(output.resolve("real/file")));
+        assertEquals("existing", readString(output.resolve("real/file")));
     }
 
     /** The configured root is trusted, while unrelated symbolic-link entries remain allowed. */
@@ -392,7 +435,7 @@ class TarSymlinkTraversalTest {
         TarUnArchiver extractor = extractor(source, output, TarUnArchiver.UntarCompressionMethod.NONE);
         extractor.setFailOnSymlinkTraversal(true);
         extractor.extract();
-        assertEquals("content", Files.readString(realRoot.resolve("directory/file")));
+        assertEquals("content", readString(realRoot.resolve("directory/file")));
         assertTrue(Files.isSymbolicLink(realRoot.resolve("redirect")));
     }
 
@@ -412,12 +455,19 @@ class TarSymlinkTraversalTest {
         Path output = rootThroughSymlinkAndParent();
         Path actual = temp.resolve("actual").toRealPath();
         Files.createDirectory(actual.resolve("real"));
-        symlink(actual.resolve("redirect"), Path.of("real"));
-        String mapped = switch (spelling) {
-            case "configured-absolute" -> output.resolve("redirect/file").toString();
-            case "canonical-absolute" -> actual.resolve("redirect/file").toString();
-            default -> "redirect/file";
-        };
+        symlink(actual.resolve("redirect"), Paths.get("real"));
+        String mapped;
+        switch (spelling) {
+            case "configured-absolute":
+                mapped = output.resolve("redirect/file").toString();
+                break;
+            case "canonical-absolute":
+                mapped = actual.resolve("redirect/file").toString();
+                break;
+            default:
+                mapped = "redirect/file";
+                break;
+        }
         Path source = archive(TarUnArchiver.UntarCompressionMethod.NONE, new Member("logical", '0', "changed"));
         TarUnArchiver extractor = extractor(source, output, TarUnArchiver.UntarCompressionMethod.NONE);
         extractor.setFailOnSymlinkTraversal(true);
@@ -435,12 +485,12 @@ class TarSymlinkTraversalTest {
         requireSymlinks();
         Path output = rootThroughSymlinkAndParent();
         Path actual = temp.resolve("actual").toRealPath();
-        symlink(temp.resolve("lexical/real"), Path.of("elsewhere"));
+        symlink(temp.resolve("lexical/real"), Paths.get("elsewhere"));
         Path source = archive(TarUnArchiver.UntarCompressionMethod.NONE, new Member("real/file", '0', "content"));
         TarUnArchiver extractor = extractor(source, output, TarUnArchiver.UntarCompressionMethod.NONE);
         extractor.setFailOnSymlinkTraversal(reject);
         extractor.extract();
-        assertEquals("content", Files.readString(actual.resolve("real/file")));
+        assertEquals("content", readString(actual.resolve("real/file")));
         assertTrue(Files.isSymbolicLink(temp.resolve("lexical/real")));
     }
 
@@ -470,7 +520,7 @@ class TarSymlinkTraversalTest {
         extractor.setFileMappers(
                 new FileMapper[] {name -> temp.resolve(mapped).resolve(name).toString()});
         extractor.extract();
-        assertEquals("content", Files.readString(actual.resolve("file")));
+        assertEquals("content", readString(actual.resolve("file")));
     }
 
     /** Matching a dotted root must leave its suffix intact, including terminal dots and symlinks before parents. */
@@ -486,7 +536,7 @@ class TarSymlinkTraversalTest {
     void dottedRootStillChecksEntrySuffix(String suffix) throws Exception {
         Path actual = Files.createDirectory(temp.resolve("actual"));
         Files.createDirectory(actual.resolve("real"));
-        symlink(actual.resolve("redirect"), Path.of("real"));
+        symlink(actual.resolve("redirect"), Paths.get("real"));
         symlink(temp.resolve("output"), actual);
         Path source = archive(TarUnArchiver.UntarCompressionMethod.NONE, new Member("logical", '0', "changed"));
         TarUnArchiver extractor =
@@ -507,7 +557,7 @@ class TarSymlinkTraversalTest {
         Path parent = Files.createDirectory(temp.resolve("parent"));
         Files.createDirectory(parent.resolve("actual"));
         symlink(temp.resolve("parent-alias"), parent);
-        symlink(parent.resolve("output"), Path.of("actual"));
+        symlink(parent.resolve("output"), Paths.get("actual"));
         return temp.resolve("parent-alias/actual");
     }
 
@@ -524,7 +574,7 @@ class TarSymlinkTraversalTest {
         extractor.setFileMappers(
                 new FileMapper[] {name -> mappedRoot.resolve(name).toString()});
         extractor.extract();
-        assertEquals("content", Files.readString(actual.resolve("file")));
+        assertEquals("content", readString(actual.resolve("file")));
     }
 
     /** Resolving an ancestor alias must not conceal symlinks in the remaining mapped path. */
@@ -541,9 +591,9 @@ class TarSymlinkTraversalTest {
         Path mappedRoot = rootUnderSymlinkedParent();
         Path actual = mappedRoot.toRealPath();
         Files.createDirectory(actual.resolve("real"));
-        Files.writeString(actual.resolve("real/file"), "existing");
-        Files.writeString(actual.resolve("file"), "existing");
-        symlink(actual.resolve("redirect"), Path.of("real"));
+        writeString(actual.resolve("real/file"), "existing");
+        writeString(actual.resolve("file"), "existing");
+        symlink(actual.resolve("redirect"), Paths.get("real"));
         Path source = archive(TarUnArchiver.UntarCompressionMethod.NONE, new Member("logical", '0', "changed"));
         TarUnArchiver extractor =
                 extractor(source, mappedRoot.resolveSibling("output"), TarUnArchiver.UntarCompressionMethod.NONE);
@@ -553,8 +603,8 @@ class TarSymlinkTraversalTest {
         ArchiverException error = assertThrows(ArchiverException.class, extractor::extract);
         assertTrue(
                 error.getMessage().contains("symbolic link '" + actual.resolve("redirect") + "'"), error::getMessage);
-        assertEquals("existing", Files.readString(actual.resolve("file")));
-        assertEquals("existing", Files.readString(actual.resolve("real/file")));
+        assertEquals("existing", readString(actual.resolve("file")));
+        assertEquals("existing", readString(actual.resolve("real/file")));
         assertTrue(Files.isSymbolicLink(actual.resolve("redirect")));
         assertFalse(Files.exists(actual.resolve("missing")));
     }
@@ -565,7 +615,7 @@ class TarSymlinkTraversalTest {
         Path mappedRoot = rootUnderSymlinkedParent();
         Path actual = mappedRoot.toRealPath();
         Path alternate = mappedRoot.resolveSibling("alternate");
-        symlink(alternate, Path.of("actual"));
+        symlink(alternate, Paths.get("actual"));
         Path source = archive(TarUnArchiver.UntarCompressionMethod.NONE, new Member("file", '0', "content"));
         TarUnArchiver extractor =
                 extractor(source, mappedRoot.resolveSibling("output"), TarUnArchiver.UntarCompressionMethod.NONE);
@@ -585,7 +635,7 @@ class TarSymlinkTraversalTest {
     void rejectsAncestorAliasAfterReachingRoot(String suffix) throws Exception {
         Path mappedRoot = rootUnderSymlinkedParent();
         Path actual = mappedRoot.toRealPath();
-        Files.writeString(actual.resolve("file"), "existing");
+        writeString(actual.resolve("file"), "existing");
         Path link = (suffix.startsWith("../") ? actual.getParent() : actual).resolve("back");
         symlink(link, actual.getParent());
         Path source = archive(TarUnArchiver.UntarCompressionMethod.NONE, new Member("file", '0', "changed"));
@@ -596,7 +646,7 @@ class TarSymlinkTraversalTest {
                 new FileMapper[] {name -> mappedRoot.resolve(suffix).toString()});
         ArchiverException error = assertThrows(ArchiverException.class, extractor::extract);
         assertTrue(error.getMessage().contains("symbolic link '" + link + "'"), error::getMessage);
-        assertEquals("existing", Files.readString(actual.resolve("file")));
+        assertEquals("existing", readString(actual.resolve("file")));
     }
 
     /** Absolute mappings must be checked before FileUtils canonicalization erases the symlink components. */
@@ -605,17 +655,26 @@ class TarSymlinkTraversalTest {
     void checksAbsoluteMappedPaths(String spelling) throws Exception {
         Path realRoot = Files.createDirectory(temp.resolve("real-root"));
         Files.createDirectory(realRoot.resolve("real"));
-        symlink(realRoot.resolve("redirect"), Path.of("real"));
+        symlink(realRoot.resolve("redirect"), Paths.get("real"));
         Path output = temp.resolve("output");
         symlink(output, realRoot);
         Path alternate = temp.resolve("alternate");
         symlink(alternate, realRoot);
-        String mapped = switch (spelling) {
-            case "canonical" -> realRoot.resolve("redirect/file").toString();
-            case "alternate" -> alternate.resolve("redirect/file").toString();
-            case "backslash" -> output.resolve("redirect").toString() + "\\file";
-            default -> output.resolve("redirect/file").toString();
-        };
+        String mapped;
+        switch (spelling) {
+            case "canonical":
+                mapped = realRoot.resolve("redirect/file").toString();
+                break;
+            case "alternate":
+                mapped = alternate.resolve("redirect/file").toString();
+                break;
+            case "backslash":
+                mapped = output.resolve("redirect").toString() + "\\file";
+                break;
+            default:
+                mapped = output.resolve("redirect/file").toString();
+                break;
+        }
         Path source = archive(TarUnArchiver.UntarCompressionMethod.NONE, new Member("logical", '0', "content"));
         TarUnArchiver extractor = extractor(source, output, TarUnArchiver.UntarCompressionMethod.NONE);
         extractor.setFailOnSymlinkTraversal(true);
@@ -631,12 +690,12 @@ class TarSymlinkTraversalTest {
     void acceptsLiteralRelativeBackslashes() throws Exception {
         assumeTrue(java.io.File.separatorChar == '/', "Backslash is a path separator on this platform");
         Path output = Files.createDirectory(temp.resolve("output"));
-        symlink(output.resolve("redirect"), Path.of("elsewhere"));
+        symlink(output.resolve("redirect"), Paths.get("elsewhere"));
         Path source = archive(TarUnArchiver.UntarCompressionMethod.NONE, new Member("redirect\\file", '0', "content"));
         TarUnArchiver extractor = extractor(source, output, TarUnArchiver.UntarCompressionMethod.NONE);
         extractor.setFailOnSymlinkTraversal(true);
         extractor.extract();
-        assertEquals("content", Files.readString(output.resolve("redirect\\file")));
+        assertEquals("content", readString(output.resolve("redirect\\file")));
     }
 
     /** Switching the instance policy after a failure takes effect without retaining per-archive path state. */
@@ -644,13 +703,13 @@ class TarSymlinkTraversalTest {
     void canDisableRejectionAfterFailure() throws Exception {
         Path output = Files.createDirectory(temp.resolve("output"));
         Files.createDirectory(output.resolve("real"));
-        symlink(output.resolve("redirect"), Path.of("real"));
+        symlink(output.resolve("redirect"), Paths.get("real"));
         Path source = archive(TarUnArchiver.UntarCompressionMethod.NONE, new Member("redirect/file", '0', "content"));
         TarUnArchiver extractor = extractor(source, output, TarUnArchiver.UntarCompressionMethod.NONE);
         extractor.setFailOnSymlinkTraversal(true);
         assertThrows(ArchiverException.class, extractor::extract);
         extractor.setFailOnSymlinkTraversal(false);
         extractor.extract();
-        assertEquals("content", Files.readString(output.resolve("real/file")));
+        assertEquals("content", readString(output.resolve("real/file")));
     }
 }
