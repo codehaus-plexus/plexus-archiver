@@ -21,12 +21,17 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.zip.ZipFile;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
+import org.apache.commons.io.IOUtils;
 import org.codehaus.plexus.archiver.Archiver;
 import org.codehaus.plexus.archiver.ArchiverException;
 import org.codehaus.plexus.archiver.TestSupport;
@@ -38,6 +43,7 @@ import org.codehaus.plexus.components.io.resources.PlexusIoFileResource;
 import org.codehaus.plexus.components.io.resources.PlexusIoResource;
 import org.codehaus.plexus.components.io.resources.ResourceFactory;
 import org.codehaus.plexus.components.io.resources.proxy.ProxyFactory;
+import org.codehaus.plexus.util.StringUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,6 +51,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.codehaus.plexus.archiver.TestFiles.readString;
+import static org.codehaus.plexus.archiver.TestFiles.writeString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -55,7 +63,7 @@ class TarHardLinkArchiverTest extends TestSupport {
     /** Creates real aliases, checking filesystem capability rather than assuming it from the OS. */
     Path sources() throws Exception {
         Path source = Files.createDirectory(temp.resolve("source"));
-        Path a = Files.writeString(source.resolve("a"), "content");
+        Path a = writeString(source.resolve("a"), "content");
         try {
             Files.createLink(source.resolve("b"), a);
         } catch (IOException | UnsupportedOperationException e) {
@@ -82,7 +90,7 @@ class TarHardLinkArchiverTest extends TestSupport {
             TarArchiveEntry entry;
             while ((entry = in.getNextEntry()) != null) {
                 if (!entry.isDirectory()) {
-                    headers.add(new Header(entry, new String(in.readAllBytes(), StandardCharsets.UTF_8)));
+                    headers.add(new Header(entry, IOUtils.toString(in, StandardCharsets.UTF_8)));
                 }
             }
         }
@@ -90,7 +98,15 @@ class TarHardLinkArchiverTest extends TestSupport {
     }
 
     /** Retains decoded header metadata and bytes for assertions. */
-    private record Header(TarArchiveEntry entry, String contents) {}
+    private static final class Header {
+        private final TarArchiveEntry entry;
+        private final String contents;
+
+        private Header(TarArchiveEntry entry, String contents) {
+            this.entry = entry;
+            this.contents = contents;
+        }
+    }
 
     /** Uses the file's declared size while injecting failures at the payload boundary or stream closure. */
     private PlexusIoResource failingResource(Path file, String failure) throws IOException {
@@ -156,8 +172,8 @@ class TarHardLinkArchiverTest extends TestSupport {
         "false, error", "true, error"
     })
     void copyFailuresKeepLegacyPolicyInBothModes(boolean preserve, String failure) throws Exception {
-        Path file = Files.writeString(temp.resolve("file"), "payload");
-        Path after = Files.writeString(temp.resolve("after"), "later content");
+        Path file = writeString(temp.resolve("file"), "payload");
+        Path after = writeString(temp.resolve("after"), "later content");
         TarArchiver archiver = new TarArchiver();
         if (preserve) {
             archiver.setPreserveHardLinks(true);
@@ -169,8 +185,8 @@ class TarHardLinkArchiverTest extends TestSupport {
         archiver.createArchive();
         List<Header> entries = headers(output);
         assertEquals(
-                List.of("broken", "after"),
-                entries.stream().map(header -> header.entry.getName()).toList());
+                Arrays.asList("broken", "after"),
+                entries.stream().map(header -> header.entry.getName()).collect(Collectors.toList()));
         assertEquals("payload", entries.get(0).contents);
         assertEquals("later content", entries.get(1).contents);
         assertTrue(entries.stream().noneMatch(header -> header.entry.isLink()));
@@ -180,7 +196,7 @@ class TarHardLinkArchiverTest extends TestSupport {
     @ParameterizedTest
     @ValueSource(strings = {"read", "close", "error"})
     void onlySuccessfulWritesBecomeHardLinkTargets(String failure) throws Exception {
-        Path file = Files.writeString(temp.resolve("file"), "payload");
+        Path file = writeString(temp.resolve("file"), "payload");
         PlexusIoResource original = ResourceFactory.createResource(file.toFile());
         assumeTrue(
                 ((HardLinkIdentitySupplier) original).getHardLinkIdentity() != null,
@@ -208,7 +224,7 @@ class TarHardLinkArchiverTest extends TestSupport {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void incompleteEntriesStillFailInEitherMode(boolean preserve) throws Exception {
-        Path file = Files.writeString(temp.resolve("file"), "payload");
+        Path file = writeString(temp.resolve("file"), "payload");
         TarArchiver archiver = new TarArchiver();
         archiver.setPreserveHardLinks(preserve);
         archiver.addResource(failingResource(file, "early"), "broken", 0644);
@@ -270,7 +286,7 @@ class TarHardLinkArchiverTest extends TestSupport {
     /** Disabled preservation must short-circuit before consulting optional resource identity. */
     @Test
     void disabledDoesNotReadIdentity() throws Exception {
-        Path file = Files.writeString(temp.resolve("file"), "content");
+        Path file = writeString(temp.resolve("file"), "content");
         PlexusIoResource original = ResourceFactory.createResource(file.toFile());
         PlexusIoResource guarded = ProxyFactory.createProxy(original, (HardLinkIdentitySupplier) () -> {
             throw new AssertionError("Identity queried with preservation disabled");
@@ -297,8 +313,8 @@ class TarHardLinkArchiverTest extends TestSupport {
         archiver.addFileSet(set);
         List<Header> entries = headers(write(archiver));
         assertEquals(
-                List.of("a", "b"),
-                entries.stream().map(header -> header.entry.getName()).sorted().toList());
+                Arrays.asList("a", "b"),
+                entries.stream().map(header -> header.entry.getName()).sorted().collect(Collectors.toList()));
         for (Header header : entries) {
             assertEquals(header.entry.getName() + "-transformed", header.contents);
             assertFalse(header.entry.isLink());
@@ -381,7 +397,7 @@ class TarHardLinkArchiverTest extends TestSupport {
             strings = {"same", "./same", "dir/../same", "./dir//../same", "dir/nested/../../same", "dir/.././same"})
     void duplicateNamesInvalidateTargets(String replacementName) throws Exception {
         Path source = sources();
-        Path other = Files.writeString(temp.resolve("other"), "other");
+        Path other = writeString(temp.resolve("other"), "other");
         TarArchiver archiver = new TarArchiver();
         archiver.setPreserveHardLinks(true);
         archiver.setDuplicateBehavior(Archiver.DUPLICATES_ADD);
@@ -398,8 +414,8 @@ class TarHardLinkArchiverTest extends TestSupport {
         TarUnArchiver extractor = new TarUnArchiver(archive.toFile());
         extractor.setDestDirectory(output.toFile());
         extractor.extract();
-        assertEquals("other", Files.readString(output.resolve("same")));
-        assertEquals("content", Files.readString(output.resolve("last")));
+        assertEquals("other", readString(output.resolve("same")));
+        assertEquals("content", readString(output.resolve("last")));
     }
 
     /** Like GNU tar, symlink traversal leaves later aliases bound to their target's current contents. */
@@ -412,7 +428,7 @@ class TarHardLinkArchiverTest extends TestSupport {
     void symlinkPathsKeepHardLinkHeaders(boolean preserve, String replacementName) throws Exception {
         Path source = sources();
         requireSymbolicLinks(source);
-        Path other = Files.writeString(temp.resolve("other"), "changed");
+        Path other = writeString(temp.resolve("other"), "changed");
         TarArchiver archiver = new TarArchiver();
         archiver.setPreserveHardLinks(preserve);
         archiver.addFile(source.resolve("a").toFile(), "real/file", 0644);
@@ -421,7 +437,7 @@ class TarHardLinkArchiverTest extends TestSupport {
         archiver.addFile(other.toFile(), replacementName, 0644);
         archiver.addFile(source.resolve("b").toFile(), "alias", 0644);
         // An independent group after the collision must still benefit from hard-link preservation.
-        Path unrelated = Files.writeString(temp.resolve("unrelated-source"), "independent");
+        Path unrelated = writeString(temp.resolve("unrelated-source"), "independent");
         Path unrelatedAlias = Files.createLink(temp.resolve("unrelated-alias"), unrelated);
         archiver.addFile(unrelated.toFile(), "unrelated-first", 0644);
         archiver.addFile(unrelatedAlias.toFile(), "unrelated-second", 0644);
@@ -440,8 +456,8 @@ class TarHardLinkArchiverTest extends TestSupport {
         TarUnArchiver extractor = new TarUnArchiver(archive.toFile());
         extractor.setDestDirectory(output.toFile());
         extractor.extract();
-        assertEquals("changed", Files.readString(output.resolve("real/file")));
-        assertEquals(preserve ? "changed" : "content", Files.readString(output.resolve("alias")));
+        assertEquals("changed", readString(output.resolve("real/file")));
+        assertEquals(preserve ? "changed" : "content", readString(output.resolve("alias")));
         assertEquals(preserve, Files.isSameFile(output.resolve("real/file"), output.resolve("alias")));
         assertEquals(preserve, Files.isSameFile(output.resolve("unrelated-first"), output.resolve("unrelated-second")));
 
@@ -458,7 +474,7 @@ class TarHardLinkArchiverTest extends TestSupport {
     void symlinksThroughSymlinksKeepHardLinkHeaders(boolean preserve) throws Exception {
         Path source = sources();
         requireSymbolicLinks(source);
-        Path other = Files.writeString(temp.resolve("other"), "changed");
+        Path other = writeString(temp.resolve("other"), "changed");
         TarArchiver archiver = new TarArchiver();
         archiver.setPreserveHardLinks(preserve);
         archiver.addFile(other.toFile(), "real/marker", 0644);
@@ -478,8 +494,8 @@ class TarHardLinkArchiverTest extends TestSupport {
         TarUnArchiver extractor = new TarUnArchiver(archive.toFile());
         extractor.setDestDirectory(output.toFile());
         extractor.extract();
-        assertEquals("changed", Files.readString(output.resolve("real/file")));
-        assertEquals(preserve ? "changed" : "content", Files.readString(output.resolve("alias")));
+        assertEquals("changed", readString(output.resolve("real/file")));
+        assertEquals(preserve ? "changed" : "content", readString(output.resolve("alias")));
         assertEquals(preserve, Files.isSameFile(output.resolve("real/file"), output.resolve("alias")));
     }
 
@@ -502,7 +518,7 @@ class TarHardLinkArchiverTest extends TestSupport {
     /** Checks symbolic-link capability on the test filesystem before exercising extraction through a directory link. */
     private void requireSymbolicLinks(Path directory) throws IOException {
         try {
-            Files.createSymbolicLink(directory.resolve("symlink-probe"), Path.of("."));
+            Files.createSymbolicLink(directory.resolve("symlink-probe"), Paths.get("."));
         } catch (IOException | UnsupportedOperationException e) {
             assumeTrue(false, "Symbolic links unavailable: " + e);
         }
@@ -520,7 +536,7 @@ class TarHardLinkArchiverTest extends TestSupport {
             archiver.addSymlink("redirect", ".");
             archiver.addFile(source.resolve("a").toFile(), "redirect/through", 0644);
         }
-        Path missing = Files.writeString(temp.resolve("missing"), "missing");
+        Path missing = writeString(temp.resolve("missing"), "missing");
         archiver.addResource(ResourceFactory.createResource(missing.toFile()), "missing", 0644);
         Files.delete(missing);
         // The missing file can fail during identity lookup or payload copying; both must reset writer state.
@@ -561,7 +577,7 @@ class TarHardLinkArchiverTest extends TestSupport {
         TarArchiver archiver = new TarArchiver();
         archiver.setPreserveHardLinks(true);
         archiver.setLongfile(mode);
-        String name = "long/" + "x".repeat(150);
+        String name = "long/" + StringUtils.repeat("x", 150);
         archiver.addResource(ResourceFactory.createResource(source.resolve("a").toFile()), name, 0644);
         archiver.addResource(ResourceFactory.createResource(source.resolve("b").toFile()), "short", 0644);
         List<Header> entries = headers(write(archiver));
@@ -606,18 +622,18 @@ class TarHardLinkArchiverTest extends TestSupport {
         Path output = temp.resolve("converted.zip");
         archiver.setDestFile(output.toFile());
         archiver.createArchive();
-        try (var zip = new java.util.zip.ZipFile(output.toFile())) {
+        try (ZipFile zip = new ZipFile(output.toFile())) {
             assertEquals(1, zip.size());
             assertEquals(7, zip.getEntry("alias").getSize());
-            assertEquals(
-                    "content",
-                    new String(zip.getInputStream(zip.getEntry("alias")).readAllBytes(), StandardCharsets.UTF_8));
+            try (InputStream contents = zip.getInputStream(zip.getEntry("alias"))) {
+                assertEquals("content", IOUtils.toString(contents, StandardCharsets.UTF_8));
+            }
         }
     }
     /** Unknown identities and replacement content suppliers remain ordinary full entries. */
     @Test
     void unknownIdentityAndCustomContentsAreNotLinked() throws Exception {
-        Path file = Files.writeString(temp.resolve("file"), "disk");
+        Path file = writeString(temp.resolve("file"), "disk");
         PlexusIoResource resource = ResourceFactory.createResource(file.toFile());
         PlexusIoResource unknown = ProxyFactory.createProxy(resource, (HardLinkIdentitySupplier) () -> null);
         TarArchiver archiver = new TarArchiver();
@@ -643,7 +659,7 @@ class TarHardLinkArchiverTest extends TestSupport {
     void symbolicLinksAreNotHardLinks() throws Exception {
         Path source = sources();
         try {
-            Files.createSymbolicLink(source.resolve("symlink"), Path.of("a"));
+            Files.createSymbolicLink(source.resolve("symlink"), Paths.get("a"));
         } catch (IOException | UnsupportedOperationException e) {
             assumeTrue(false, "Symbolic links unavailable: " + e);
         }

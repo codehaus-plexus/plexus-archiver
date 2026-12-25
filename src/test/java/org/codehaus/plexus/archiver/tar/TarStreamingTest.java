@@ -27,17 +27,20 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 
+import org.apache.commons.compress.archivers.ArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
-import org.apache.commons.compress.compressors.CompressorStreamFactory;
+import org.apache.commons.io.IOUtils;
 import org.codehaus.plexus.archiver.ArchiverException;
 import org.codehaus.plexus.components.io.filemappers.FileMapper;
 import org.codehaus.plexus.components.io.fileselectors.FileSelector;
+import org.codehaus.plexus.util.StringUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,6 +48,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.codehaus.plexus.archiver.TestFiles.readString;
+import static org.codehaus.plexus.archiver.TestFiles.writeString;
+import static org.codehaus.plexus.archiver.tar.TarHardLinkTest.compress;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TarStreamingTest {
@@ -65,7 +71,7 @@ class TarStreamingTest {
     void preservesMappedExtractionHookArguments(
             TarUnArchiver.UntarCompressionMethod method, boolean links, boolean rejectTraversal) throws Exception {
         Path source = temp.resolve("hook.tar");
-        try (var out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
+        try (TarArchiveOutputStream out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
             TarHardLinkTest.entry(out, "data", "payload", null);
             TarHardLinkTest.entry(out, "ordinary", "skip this", null);
             if (links) {
@@ -105,13 +111,13 @@ class TarStreamingTest {
         extractor.setFailOnSymlinkTraversal(rejectTraversal);
         extractor.extract();
 
-        assertEquals(List.of("data", "ordinary"), names);
+        assertEquals(Arrays.asList("data", "ordinary"), names);
         mapperArguments.forEach(argument -> assertSame(mappers, argument));
         assertEquals(links ? 3 : 2, mappings.get(), "each selected occurrence must be mapped only once");
-        assertEquals("payload", Files.readString(output.resolve("prefix/mapped/data-1")));
+        assertEquals("payload", readString(output.resolve("prefix/mapped/data-1")));
         assertFalse(Files.exists(output.resolve("prefix/mapped/ordinary-2")));
         if (links) {
-            assertEquals("payload", Files.readString(output.resolve("prefix/mapped/alias-3")));
+            assertEquals("payload", readString(output.resolve("prefix/mapped/alias-3")));
             assertTrue(
                     Files.isSameFile(output.resolve("prefix/mapped/data-1"), output.resolve("prefix/mapped/alias-3")));
         }
@@ -121,7 +127,7 @@ class TarStreamingTest {
     @Test
     void clearsMappedHookStateAfterFailure() throws Exception {
         Path source = temp.resolve("failed-hook.tar");
-        try (var out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
+        try (TarArchiveOutputStream out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
             TarHardLinkTest.entry(out, "ordinary", "payload", null);
         }
         Path output = Files.createDirectory(temp.resolve("failed-hook-output"));
@@ -168,7 +174,7 @@ class TarStreamingTest {
         extractor.extractDirectly();
         assertEquals(2, mappings.get());
         assertFalse(Files.exists(output.resolve("ordinary-1")));
-        assertEquals("direct", Files.readString(output.resolve("ordinary-2")));
+        assertEquals("direct", readString(output.resolve("ordinary-2")));
     }
 
     /** A large later member detects an up-front scan even when buffered input reads ahead. */
@@ -177,9 +183,9 @@ class TarStreamingTest {
     void extractsBeforeReadingLaterPayload(
             TarUnArchiver.UntarCompressionMethod method, boolean links, boolean rejectTraversal) throws Exception {
         Path source = temp.resolve("source.tar");
-        try (var out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
+        try (TarArchiveOutputStream out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
             TarHardLinkTest.entry(out, "early", "first", null);
-            TarHardLinkTest.entry(out, "bulk", "x".repeat(128 * 1024), null);
+            TarHardLinkTest.entry(out, "bulk", StringUtils.repeat("x", 128 * 1024), null);
             if (links) {
                 TarHardLinkTest.entry(out, "alias", "", "early");
             }
@@ -227,7 +233,7 @@ class TarStreamingTest {
                             /** Allows buffer read-ahead while rejecting a full preliminary traversal. */
                             private void observe(long count) throws IOException {
                                 if (bytes.addAndGet(count) > 64 * 1024) {
-                                    assertEquals("first", Files.readString(output.resolve("early")));
+                                    assertEquals("first", readString(output.resolve("early")));
                                 }
                             }
                         };
@@ -245,30 +251,9 @@ class TarStreamingTest {
         if (links) {
             assertTrue(Files.isSameFile(output.resolve("early"), output.resolve("alias")));
         }
-        try (var files = Files.list(output)) {
+        try (Stream<Path> files = Files.list(output)) {
             assertFalse(files.anyMatch(path -> path.getFileName().toString().startsWith(".plexus-")));
         }
-    }
-
-    /** Compresses the same independently written TAR fixture using the requested format. */
-    private Path compress(Path source, TarUnArchiver.UntarCompressionMethod method) throws Exception {
-        if (method == TarUnArchiver.UntarCompressionMethod.NONE) {
-            return source;
-        }
-        String algorithm = switch (method) {
-            case GZIP -> "gz";
-            case BZIP2 -> "bzip2";
-            case SNAPPY -> "snappy-framed";
-            case XZ -> "xz";
-            case ZSTD -> "zstd";
-            default -> throw new IllegalArgumentException();
-        };
-        Path encoded = temp.resolve("compressed.tar");
-        try (var out =
-                new CompressorStreamFactory().createCompressorOutputStream(algorithm, Files.newOutputStream(encoded))) {
-            Files.copy(source, out);
-        }
-        return encoded;
     }
 
     /** Forward references fail immediately, even if an unrelated destination target already exists. */
@@ -276,28 +261,28 @@ class TarStreamingTest {
     @ValueSource(booleans = {false, true})
     void rejectsForwardReferencesWithoutRetry(boolean existing) throws Exception {
         Path source = temp.resolve("forward.tar");
-        try (var out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
+        try (TarArchiveOutputStream out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
             TarHardLinkTest.entry(out, "early", "first", null);
             TarHardLinkTest.entry(out, "alias", "", "later");
             TarHardLinkTest.entry(out, "later", "last", null);
         }
         Path output = Files.createDirectory(temp.resolve("output"));
         if (existing) {
-            Files.writeString(output.resolve("later"), "existing");
+            writeString(output.resolve("later"), "existing");
         }
         TarUnArchiver extractor = new TarUnArchiver(source.toFile());
         extractor.setDestDirectory(output.toFile());
         assertThrows(ArchiverException.class, extractor::extract);
-        assertEquals("first", Files.readString(output.resolve("early")));
+        assertEquals("first", readString(output.resolve("early")));
         assertFalse(Files.exists(output.resolve("alias")));
         if (existing) {
-            assertEquals("existing", Files.readString(output.resolve("later")));
+            assertEquals("existing", readString(output.resolve("later")));
         } else {
             assertFalse(Files.exists(output.resolve("later")));
         }
         // Finishing enumeration must not turn an invalid earlier link into a valid backward reference.
         try (TarFile reader = new TarFile(source.toFile())) {
-            var entries = reader.getEntries();
+            Enumeration<ArchiveEntry> entries = reader.getEntries();
             entries.nextElement();
             TarArchiveEntry link = (TarArchiveEntry) entries.nextElement();
             entries.nextElement();
@@ -311,7 +296,7 @@ class TarStreamingTest {
     @Test
     void enumeratesLazilyAndCachesOnlyRequestedLinks() throws Exception {
         Path source = temp.resolve("backward.tar");
-        try (var out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
+        try (TarArchiveOutputStream out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
             TarHardLinkTest.entry(out, "file", "content", null);
             TarHardLinkTest.entry(out, "alias", "", "file");
             TarHardLinkTest.entry(out, "another", "", "alias");
@@ -325,27 +310,27 @@ class TarStreamingTest {
                 return super.getInputStream(file);
             }
         }) {
-            var entries = reader.getEntries();
+            Enumeration<ArchiveEntry> entries = reader.getEntries();
             assertEquals(1, opens.get());
             assertTrue(entries.hasMoreElements());
             assertTrue(entries.hasMoreElements());
             TarArchiveEntry first = (TarArchiveEntry) entries.nextElement();
             assertEquals("file", first.getName());
             assertEquals(1, opens.get());
-            try (var contents = reader.getInputStream(first)) {
-                assertEquals("content", new String(contents.readAllBytes(), StandardCharsets.UTF_8));
+            try (InputStream contents = reader.getInputStream(first)) {
+                assertEquals("content", IOUtils.toString(contents, StandardCharsets.UTF_8));
             }
             TarArchiveEntry alias = (TarArchiveEntry) entries.nextElement();
             assertEquals(7, new TarResource(reader, alias).getSize());
             assertEquals(1, opens.get(), "metadata must not replay payloads");
-            try (var contents = reader.getInputStream(alias)) {
-                assertEquals("content", new String(contents.readAllBytes(), StandardCharsets.UTF_8));
+            try (InputStream contents = reader.getInputStream(alias)) {
+                assertEquals("content", IOUtils.toString(contents, StandardCharsets.UTF_8));
             }
             assertEquals(2, opens.get());
             TarArchiveEntry another = (TarArchiveEntry) entries.nextElement();
             assertEquals("another", another.getName());
-            try (var contents = reader.getInputStream(another)) {
-                assertEquals("content", new String(contents.readAllBytes(), StandardCharsets.UTF_8));
+            try (InputStream contents = reader.getInputStream(another)) {
+                assertEquals("content", IOUtils.toString(contents, StandardCharsets.UTF_8));
             }
             assertEquals(2, opens.get(), "aliases must reuse their cached payload");
             assertFalse(entries.hasMoreElements());
@@ -357,13 +342,13 @@ class TarStreamingTest {
     @Test
     void mapsExcludedTargetOnceAndUsesExistingFile() throws Exception {
         Path source = temp.resolve("backward.tar");
-        try (var out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
+        try (TarArchiveOutputStream out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
             TarHardLinkTest.entry(out, "file", "archive", null);
             TarHardLinkTest.entry(out, "alias", "", "file");
             TarHardLinkTest.entry(out, "another", "", "file");
         }
         Path output = Files.createDirectories(temp.resolve("output/mapped")).getParent();
-        Files.writeString(output.resolve("mapped/file"), "existing");
+        writeString(output.resolve("mapped/file"), "existing");
         AtomicInteger mappings = new AtomicInteger();
         TarUnArchiver extractor = new TarUnArchiver(source.toFile());
         extractor.setDestDirectory(output.toFile());
@@ -376,38 +361,38 @@ class TarStreamingTest {
         });
         extractor.extract();
         assertEquals(3, mappings.get());
-        assertEquals("existing", Files.readString(output.resolve("mapped/alias")));
+        assertEquals("existing", readString(output.resolve("mapped/alias")));
         assertTrue(Files.isSameFile(output.resolve("mapped/file"), output.resolve("mapped/another")));
     }
     /** A second read of the current ordinary member uses replay without stealing the next header. */
     @Test
     void rereadsCurrentMemberAndFindsNamesWithoutSkipping() throws Exception {
         Path source = temp.resolve("repeat.tar");
-        try (var out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
+        try (TarArchiveOutputStream out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
             TarHardLinkTest.entry(out, "first", "one", null);
             TarHardLinkTest.entry(out, "second", "two", null);
             TarHardLinkTest.entry(out, "first", "replacement", null);
         }
         try (TarFile reader = new TarFile(source.toFile())) {
-            var entries = reader.getEntries();
+            Enumeration<ArchiveEntry> entries = reader.getEntries();
             TarArchiveEntry first = (TarArchiveEntry) entries.nextElement();
-            try (var contents = reader.getInputStream(first)) {
+            try (InputStream contents = reader.getInputStream(first)) {
                 assertEquals('o', contents.read());
             }
-            try (var contents = reader.getInputStream(first)) {
-                assertEquals("one", new String(contents.readAllBytes(), StandardCharsets.UTF_8));
+            try (InputStream contents = reader.getInputStream(first)) {
+                assertEquals("one", IOUtils.toString(contents, StandardCharsets.UTF_8));
             }
             // An explicit name lookup may read ahead on its own cursor, but enumeration stays put.
-            try (var contents = reader.getInputStream(new TarArchiveEntry("second"))) {
-                assertEquals("two", new String(contents.readAllBytes(), StandardCharsets.UTF_8));
+            try (InputStream contents = reader.getInputStream(new TarArchiveEntry("second"))) {
+                assertEquals("two", IOUtils.toString(contents, StandardCharsets.UTF_8));
             }
             assertEquals("second", entries.nextElement().getName());
             TarArchiveEntry replacement = (TarArchiveEntry) entries.nextElement();
-            try (var contents = reader.getInputStream(replacement)) {
-                assertEquals("replacement", new String(contents.readAllBytes(), StandardCharsets.UTF_8));
+            try (InputStream contents = reader.getInputStream(replacement)) {
+                assertEquals("replacement", IOUtils.toString(contents, StandardCharsets.UTF_8));
             }
-            try (var contents = reader.getInputStream(new TarArchiveEntry("first"))) {
-                assertEquals("one", new String(contents.readAllBytes(), StandardCharsets.UTF_8));
+            try (InputStream contents = reader.getInputStream(new TarArchiveEntry("first"))) {
+                assertEquals("one", IOUtils.toString(contents, StandardCharsets.UTF_8));
             }
             assertFalse(entries.hasMoreElements());
         }
@@ -418,7 +403,7 @@ class TarStreamingTest {
     @ValueSource(booleans = {false, true})
     void rejectsSelfLinks(boolean mapped) throws Exception {
         Path source = temp.resolve("self.tar");
-        try (var out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
+        try (TarArchiveOutputStream out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
             TarHardLinkTest.entry(out, "file", "content", null);
             TarHardLinkTest.entry(out, mapped ? "alias" : "file", "", "file");
         }
@@ -429,14 +414,14 @@ class TarStreamingTest {
             extractor.setFileMappers(new FileMapper[] {name -> "file"});
         }
         assertThrows(ArchiverException.class, extractor::extract);
-        assertEquals("content", Files.readString(output.resolve("file")));
+        assertEquals("content", readString(output.resolve("file")));
     }
 
     /** Payload ownership cleans successful caches and incomplete copies after I/O failures. */
     @Test
     void cleansCachedPayloadsOnCloseAndFailure() throws Exception {
         Path source = temp.resolve("cache.tar");
-        try (var out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
+        try (TarArchiveOutputStream out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
             TarHardLinkTest.entry(out, "file", "content", null);
         }
         Path cached;
@@ -445,7 +430,7 @@ class TarStreamingTest {
             TarArchiveEntry entry = (TarArchiveEntry) reader.getEntries().nextElement();
             cached = payloads.add(reader, entry);
             assertEquals(cached, payloads.add(reader, entry));
-            assertEquals("content", Files.readString(cached));
+            assertEquals("content", readString(cached));
             try (TarFile failing = new TarFile(source.toFile()) {
                 /** Simulates a stream-close failure after all bytes have been copied. */
                 @Override
@@ -462,7 +447,7 @@ class TarStreamingTest {
                 TarArchiveEntry empty = new TarArchiveEntry("empty");
                 assertThrows(IOException.class, () -> payloads.add(failing, empty));
             }
-            try (var files = Files.list(cached.getParent())) {
+            try (Stream<Path> files = Files.list(cached.getParent())) {
                 assertEquals(1, files.count());
             }
         }

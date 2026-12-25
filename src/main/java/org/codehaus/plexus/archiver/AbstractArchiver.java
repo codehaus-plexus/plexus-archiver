@@ -404,8 +404,8 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
         final String destFileName = collection.resources.getName(resource);
 
         int fromResource = PlexusIoResourceAttributes.UNKNOWN_OCTAL_MODE;
-        if (resource instanceof ResourceAttributeSupplier supplier) {
-            final PlexusIoResourceAttributes attrs = supplier.getAttributes();
+        if (resource instanceof ResourceAttributeSupplier) {
+            final PlexusIoResourceAttributes attrs = ((ResourceAttributeSupplier) resource).getAttributes();
 
             if (attrs != null) {
                 fromResource = attrs.getOctalMode();
@@ -475,10 +475,10 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
                         if (ioResourceIter == null) {
                             if (addedResourceIter.hasNext()) {
                                 final Object o = addedResourceIter.next();
-                                if (o instanceof ArchiveEntry entry) {
-                                    nextEntry = entry;
-                                } else if (o instanceof AddedResourceCollection collection) {
-                                    currentResourceCollection = collection;
+                                if (o instanceof ArchiveEntry) {
+                                    nextEntry = (ArchiveEntry) o;
+                                } else if (o instanceof AddedResourceCollection) {
+                                    currentResourceCollection = (AddedResourceCollection) o;
 
                                     try {
                                         ioResourceIter = currentResourceCollection.resources.getResources();
@@ -560,11 +560,11 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
 
     /** Reaches an internally owned collection through proxy wrappers before releasing its resources. */
     private static void closeIfCloseable(Object resource) throws IOException {
-        while (resource instanceof PlexusIoProxyResourceCollection collection) {
-            resource = collection.getSrc();
+        while (resource instanceof PlexusIoProxyResourceCollection) {
+            resource = ((PlexusIoProxyResourceCollection) resource).getSrc();
         }
-        if (resource instanceof Closeable closeable) {
-            closeable.close();
+        if (resource instanceof Closeable) {
+            ((Closeable) resource).close();
         }
     }
 
@@ -604,19 +604,19 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
                     "Error adding archived file-set. PlexusIoResourceCollection not found for: " + archiveFile, e);
         }
 
-        if (resources instanceof EncodingSupported supported) {
-            supported.setEncoding(charset);
+        if (resources instanceof EncodingSupported) {
+            ((EncodingSupported) resources).setEncoding(charset);
         }
 
-        if (resources instanceof PlexusIoArchivedResourceCollection collection) {
-            collection.setFile(fileSet.getArchive());
+        if (resources instanceof PlexusIoArchivedResourceCollection) {
+            ((PlexusIoArchivedResourceCollection) resources).setFile(fileSet.getArchive());
         } else {
             throw new ArchiverException("Expected " + PlexusIoArchivedResourceCollection.class.getName() + ", got "
                     + resources.getClass().getName());
         }
 
-        if (resources instanceof AbstractPlexusIoResourceCollection collection1) {
-            collection1.setStreamTransformer(fileSet.getStreamTransformer());
+        if (resources instanceof AbstractPlexusIoResourceCollection) {
+            ((AbstractPlexusIoResourceCollection) resources).setStreamTransformer(fileSet.getStreamTransformer());
         }
         final PlexusIoProxyResourceCollection proxy = new PlexusIoProxyResourceCollection(resources);
 
@@ -717,11 +717,11 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
         while (it.hasNext()) {
             final Object o = it.next();
             final long l;
-            if (o instanceof ArchiveEntry entry) {
-                l = entry.getResource().getLastModified();
-            } else if (o instanceof AddedResourceCollection collection) {
+            if (o instanceof ArchiveEntry) {
+                l = ((ArchiveEntry) o).getResource().getLastModified();
+            } else if (o instanceof AddedResourceCollection) {
                 try {
-                    l = collection.resources.getLastModified();
+                    l = ((AddedResourceCollection) o).resources.getLastModified();
                 } catch (final IOException e) {
                     throw new ArchiverException(e.getMessage(), e);
                 }
@@ -845,8 +845,8 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
     protected abstract String getArchiveType();
 
     private void addCloseable(Object maybeCloseable) {
-        if (maybeCloseable instanceof Closeable closeable) {
-            closeables.add(closeable);
+        if (maybeCloseable instanceof Closeable) {
+            closeables.add((Closeable) maybeCloseable);
         }
     }
 

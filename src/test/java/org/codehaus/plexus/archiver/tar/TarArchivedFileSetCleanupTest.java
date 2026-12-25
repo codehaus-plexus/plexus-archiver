@@ -16,13 +16,18 @@
 package org.codehaus.plexus.archiver.tar;
 
 import java.io.File;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+import java.util.zip.ZipFile;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
+import org.apache.commons.io.IOUtils;
 import org.codehaus.plexus.archiver.Archiver;
 import org.codehaus.plexus.archiver.TestSupport;
 import org.codehaus.plexus.archiver.util.DefaultArchivedFileSet;
@@ -30,6 +35,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.codehaus.plexus.archiver.TestFiles.readString;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TarArchivedFileSetCleanupTest extends TestSupport {
@@ -41,7 +47,7 @@ class TarArchivedFileSetCleanupTest extends TestSupport {
     @ValueSource(booleans = {false, true})
     void conversionsReleasePayloadCaches(boolean failure) throws Exception {
         Path source = temp.resolve("source.tar");
-        try (var out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
+        try (TarArchiveOutputStream out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
             TarHardLinkTest.entry(out, "data", "payload", null);
             TarHardLinkTest.entry(out, "alias", "", "data");
             if (failure) {
@@ -50,7 +56,8 @@ class TarArchivedFileSetCleanupTest extends TestSupport {
         }
         Path cache = Files.createDirectory(temp.resolve("cache"));
         Path log = temp.resolve("conversion.log");
-        String java = Path.of(System.getProperty("java.home"), "bin", File.separatorChar == '\\' ? "java.exe" : "java")
+        String java = Paths.get(
+                        System.getProperty("java.home"), "bin", File.separatorChar == '\\' ? "java.exe" : "java")
                 .toString();
         Process process = new ProcessBuilder(
                         java,
@@ -65,7 +72,7 @@ class TarArchivedFileSetCleanupTest extends TestSupport {
                 .start();
         try {
             assertTrue(process.waitFor(30, TimeUnit.SECONDS), "conversion process timed out");
-            assertEquals(0, process.exitValue(), Files.readString(log));
+            assertEquals(0, process.exitValue(), readString(log));
         } finally {
             process.destroyForcibly();
         }
@@ -74,7 +81,7 @@ class TarArchivedFileSetCleanupTest extends TestSupport {
 
     /** Exercises the public archived-file-set API repeatedly, including failure after a cached alias was read. */
     public static void main(String[] args) throws Exception {
-        Path source = Path.of(args[0]);
+        Path source = Paths.get(args[0]);
         boolean failure = Boolean.parseBoolean(args[1]);
         TarArchivedFileSetCleanupTest test = new TarArchivedFileSetCleanupTest();
         test.setUp();
@@ -90,13 +97,13 @@ class TarArchivedFileSetCleanupTest extends TestSupport {
                     assertThrows(UncheckedIOException.class, archiver::createArchive);
                 } else {
                     archiver.createArchive();
-                    try (var zip = new java.util.zip.ZipFile(output.toFile());
-                            var contents = zip.getInputStream(zip.getEntry("alias"))) {
-                        assertEquals("payload", new String(contents.readAllBytes(), StandardCharsets.UTF_8));
+                    try (ZipFile zip = new ZipFile(output.toFile());
+                            InputStream contents = zip.getInputStream(zip.getEntry("alias"))) {
+                        assertEquals("payload", IOUtils.toString(contents, StandardCharsets.UTF_8));
                     }
                 }
                 // Callers cannot close the internally created collection; createArchive must release its cache.
-                assertNoPayloadCaches(Path.of(System.getProperty("java.io.tmpdir")));
+                assertNoPayloadCaches(Paths.get(System.getProperty("java.io.tmpdir")));
             }
         } finally {
             test.tearDown();
@@ -105,7 +112,7 @@ class TarArchivedFileSetCleanupTest extends TestSupport {
 
     /** Checks ownership of TAR caches independently of other libraries' temporary files. */
     private static void assertNoPayloadCaches(Path directory) throws java.io.IOException {
-        try (var paths = Files.list(directory)) {
+        try (Stream<Path> paths = Files.list(directory)) {
             assertEquals(
                     0,
                     paths.filter(path -> path.getFileName().toString().startsWith("plexus-tar-"))

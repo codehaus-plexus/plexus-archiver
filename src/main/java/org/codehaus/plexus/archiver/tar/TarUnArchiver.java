@@ -76,13 +76,37 @@ public class TarUnArchiver extends AbstractUnArchiver {
     /** Pending copies are owned by the current execution and keyed by their physical destinations. */
     private Map<Path, DeferredHardLink> deferredHardLinks;
 
-    private record DeferredHardLink(File directory, String entryName, String name, String targetName, Date date) {}
+    private static final class DeferredHardLink {
+        private final File directory;
+        private final String entryName;
+        private final String name;
+        private final String targetName;
+        private final Date date;
+
+        private DeferredHardLink(File directory, String entryName, String name, String targetName, Date date) {
+            this.directory = directory;
+            this.entryName = entryName;
+            this.name = name;
+            this.targetName = targetName;
+            this.date = date;
+        }
+    }
 
     /** The destination already checked for the current call to a subclass extraction hook. */
     private MappedEntry mappedEntry;
 
     /** Retains original hook arguments alongside the destination computed for this occurrence. */
-    private record MappedEntry(String name, FileMapper[] mappers, String destination) {}
+    private static final class MappedEntry {
+        private final String name;
+        private final FileMapper[] mappers;
+        private final String destination;
+
+        private MappedEntry(String name, FileMapper[] mappers, String destination) {
+            this.name = name;
+            this.mappers = mappers;
+            this.destination = destination;
+        }
+    }
 
     /**
      * Controls rejection of intermediate symbolic links in selected, mapped extraction paths.
@@ -235,8 +259,8 @@ public class TarUnArchiver extends AbstractUnArchiver {
     /** Reuses the occurrence's mapped name when a subclass delegates with the original hook arguments. */
     @Override
     protected String mapEntryName(String name, FileMapper[] fileMappers) {
-        if (mappedEntry != null && mappedEntry.name().equals(name) && mappedEntry.mappers() == fileMappers) {
-            return mappedEntry.destination();
+        if (mappedEntry != null && mappedEntry.name.equals(name) && mappedEntry.mappers == fileMappers) {
+            return mappedEntry.destination;
         }
         return super.mapEntryName(name, fileMappers);
     }
@@ -394,23 +418,22 @@ public class TarUnArchiver extends AbstractUnArchiver {
         boolean progress = true;
         while (progress && !deferredHardLinks.isEmpty()) {
             progress = false;
-            for (var pending : new ArrayList<>(deferredHardLinks.entrySet())) {
+            for (Map.Entry<Path, DeferredHardLink> pending : new ArrayList<>(deferredHardLinks.entrySet())) {
                 Path output = pending.getKey();
                 DeferredHardLink link = pending.getValue();
-                Path target = checkedOutput(link.directory(), link.targetName(), link.entryName(), true);
-                checkUnchangedHardLinkPaths(
-                        link.directory(), link.name(), link.targetName(), link.entryName(), output, target);
-                boolean targetExists = hardLinkTargetExists(target, link.targetName());
+                Path target = checkedOutput(link.directory, link.targetName, link.entryName, true);
+                checkUnchangedHardLinkPaths(link.directory, link.name, link.targetName, link.entryName, output, target);
+                boolean targetExists = hardLinkTargetExists(target, link.targetName);
                 if (deferredHardLinks.containsKey(target)) {
                     continue;
                 }
                 if (!targetExists) {
-                    warnMissingHardLinkTarget(link.entryName(), link.targetName());
+                    warnMissingHardLinkTarget(link.entryName, link.targetName);
                     deferredHardLinks.remove(output);
                     progress = true;
                     continue;
                 }
-                if (shouldExtractEntry(link.directory(), output.toFile(), link.name(), link.date())) {
+                if (shouldExtractEntry(link.directory, output.toFile(), link.name, link.date)) {
                     copyDeferredHardLink(link, output, target);
                 }
                 deferredHardLinks.remove(output);
@@ -418,7 +441,7 @@ public class TarUnArchiver extends AbstractUnArchiver {
             }
         }
         for (DeferredHardLink link : deferredHardLinks.values()) {
-            getLogger().warn("Skipping deferred TAR hard link {}: unresolved copy dependencies", link.entryName());
+            getLogger().warn("Skipping deferred TAR hard link {}: unresolved copy dependencies", link.entryName);
         }
         deferredHardLinks.clear();
     }
@@ -428,24 +451,22 @@ public class TarUnArchiver extends AbstractUnArchiver {
         Path temporary = output.getParent().resolve(".plexus-link-" + UUID.randomUUID());
         try {
             Files.copy(target, temporary, StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS);
-            checkUnchangedHardLinkPaths(
-                    link.directory(), link.name(), link.targetName(), link.entryName(), output, target);
+            checkUnchangedHardLinkPaths(link.directory, link.name, link.targetName, link.entryName, output, target);
             if (!Files.isRegularFile(temporary, LinkOption.NOFOLLOW_LINKS)) {
-                throw new IOException("TAR hard-link paths changed during copying: " + link.name());
+                throw new IOException("TAR hard-link paths changed during copying: " + link.name);
             }
-            if (!hardLinkTargetExists(target, link.targetName())) {
-                warnMissingHardLinkTarget(link.entryName(), link.targetName());
+            if (!hardLinkTargetExists(target, link.targetName)) {
+                warnMissingHardLinkTarget(link.entryName, link.targetName);
                 return;
             }
             Files.move(temporary, output, StandardCopyOption.REPLACE_EXISTING);
             onEntryExtracted(output);
         } catch (NoSuchFileException e) {
-            checkUnchangedHardLinkPaths(
-                    link.directory(), link.name(), link.targetName(), link.entryName(), output, target);
-            if (hardLinkTargetExists(target, link.targetName())) {
+            checkUnchangedHardLinkPaths(link.directory, link.name, link.targetName, link.entryName, output, target);
+            if (hardLinkTargetExists(target, link.targetName)) {
                 throw e;
             }
-            warnMissingHardLinkTarget(link.entryName(), link.targetName());
+            warnMissingHardLinkTarget(link.entryName, link.targetName);
         } finally {
             Files.deleteIfExists(temporary);
         }
