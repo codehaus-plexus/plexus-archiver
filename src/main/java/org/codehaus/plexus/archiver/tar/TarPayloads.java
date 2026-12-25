@@ -25,6 +25,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.io.IOUtils;
 
 /** Owns temporary payloads, storing each data-bearing occurrence only once. */
 final class TarPayloads implements Closeable {
@@ -47,7 +48,7 @@ final class TarPayloads implements Closeable {
         try {
             try (InputStream input = archive.rawContents(entry);
                     OutputStream output = Files.newOutputStream(target)) {
-                input.transferTo(output);
+                IOUtils.copyLarge(input, output);
             }
             files.put(entry, target);
             complete = true;

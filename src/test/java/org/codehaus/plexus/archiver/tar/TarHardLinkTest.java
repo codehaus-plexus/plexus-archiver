@@ -16,19 +16,26 @@
 package org.codehaus.plexus.archiver.tar;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Enumeration;
-import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.apache.commons.compress.archivers.ArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.apache.commons.compress.archivers.tar.TarConstants;
 import org.apache.commons.compress.archivers.tar.TarUtils;
+import org.apache.commons.compress.compressors.CompressorStreamFactory;
+import org.apache.commons.io.IOUtils;
+import org.codehaus.plexus.archiver.ArchiverException;
 import org.codehaus.plexus.archiver.HardLinkFailureMode;
 import org.codehaus.plexus.components.io.filemappers.FileMapper;
 import org.codehaus.plexus.components.io.fileselectors.FileSelector;
@@ -39,6 +46,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.codehaus.plexus.archiver.TestFiles.readString;
+import static org.codehaus.plexus.archiver.TestFiles.writeString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -143,7 +152,7 @@ class TarHardLinkTest {
         TarUnArchiver unarchiver = unarchiver(archive(false), output);
         unarchiver.setFileMappers(new FileMapper[] {name -> "renamed/" + name});
         unarchiver.extract();
-        assertEquals("archive content", Files.readString(output.resolve("renamed/link")));
+        assertEquals("archive content", readString(output.resolve("renamed/link")));
         assertTrue(Files.isSameFile(output.resolve("renamed/file"), output.resolve("renamed/link")));
         assertTrue(Files.isSameFile(output.resolve("renamed/file"), output.resolve("renamed/another")));
     }
@@ -158,8 +167,8 @@ class TarHardLinkTest {
         String alias = "alias" + separator + "name";
         Path output = Files.createDirectory(temp.resolve("literal"));
         unarchiver(literalNamesArchive(target, alias), output).extract();
-        assertEquals("archive content", Files.readString(output.resolve(target)));
-        assertEquals("archive content", Files.readString(output.resolve(alias)));
+        assertEquals("archive content", readString(output.resolve(target)));
+        assertEquals("archive content", readString(output.resolve(alias)));
         assertTrue(Files.isSameFile(output.resolve(target), output.resolve(alias)));
     }
 
@@ -174,8 +183,8 @@ class TarHardLinkTest {
         extractor.setFileMappers(
                 new FileMapper[] {name -> name.replace(':', '_').replace('\\', '_')});
         extractor.extract();
-        assertEquals("archive content", Files.readString(output.resolve("a_b")));
-        assertEquals("archive content", Files.readString(output.resolve("alias_name")));
+        assertEquals("archive content", readString(output.resolve("a_b")));
+        assertEquals("archive content", readString(output.resolve("alias_name")));
         assertTrue(Files.isSameFile(output.resolve("a_b"), output.resolve("alias_name")));
     }
 
@@ -187,9 +196,9 @@ class TarHardLinkTest {
         String alias = "alias" + separator + "name";
         TarUnArchiver extractor = unarchiver(literalNamesArchive("a" + separator + "b", alias), output);
         extractor.setFileMappers(new FileMapper[] {name -> name.equals(alias) ? "../escaped" : "data"});
-        var failure = assertThrows(org.codehaus.plexus.archiver.ArchiverException.class, extractor::extract);
+        ArchiverException failure = assertThrows(ArchiverException.class, extractor::extract);
         assertTrue(failure.getMessage().contains("outside of the target directory"));
-        assertEquals("archive content", Files.readString(output.resolve("data")));
+        assertEquals("archive content", readString(output.resolve("data")));
         assertFalse(Files.exists(temp.resolve("escaped")));
     }
 
@@ -205,8 +214,8 @@ class TarHardLinkTest {
             TarResource resource = new TarResource(reader, (TarArchiveEntry) entries.nextElement());
             assertEquals(alias, resource.getName());
             assertEquals(15, resource.getSize());
-            try (var contents = resource.getContents()) {
-                assertEquals("archive content", new String(contents.readAllBytes(), StandardCharsets.UTF_8));
+            try (InputStream contents = resource.getContents()) {
+                assertEquals("archive content", IOUtils.toString(contents, StandardCharsets.UTF_8));
             }
             assertFalse(entries.hasMoreElements());
         }
@@ -217,12 +226,12 @@ class TarHardLinkTest {
     void selectedAliasesUseExistingTarget() throws Exception {
         requireHardLinks();
         Path output = Files.createDirectory(temp.resolve("selected"));
-        Files.writeString(output.resolve("file"), "unrelated existing content");
+        writeString(output.resolve("file"), "unrelated existing content");
         TarUnArchiver unarchiver = unarchiver(archive(false), output);
         unarchiver.setFileSelectors(new FileSelector[] {file -> !file.getName().equals("file")});
         unarchiver.extract();
-        assertEquals("unrelated existing content", Files.readString(output.resolve("link")));
-        assertEquals("unrelated existing content", Files.readString(output.resolve("file")));
+        assertEquals("unrelated existing content", readString(output.resolve("link")));
+        assertEquals("unrelated existing content", readString(output.resolve("file")));
         assertTrue(Files.isSameFile(output.resolve("file"), output.resolve("link")));
         assertTrue(Files.isSameFile(output.resolve("link"), output.resolve("another")));
     }
@@ -237,8 +246,8 @@ class TarHardLinkTest {
             assertEquals("file", entries.nextElement().getName());
             TarResource link = new TarResource(file, (TarArchiveEntry) entries.nextElement());
             assertEquals(15, link.getSize());
-            try (var contents = link.getContents()) {
-                assertEquals("archive content", new String(contents.readAllBytes(), StandardCharsets.UTF_8));
+            try (InputStream contents = link.getContents()) {
+                assertEquals("archive content", IOUtils.toString(contents, StandardCharsets.UTF_8));
             }
             assertTrue(entries.hasMoreElements());
             assertEquals("another", entries.nextElement().getName());
@@ -264,11 +273,11 @@ class TarHardLinkTest {
         extractor.setFileSelectors(new FileSelector[] {file -> !file.getName().equals("file")});
         extractor.setFileMappers(new FileMapper[] {name -> "mapped/" + name});
         extractor.extract();
-        assertEquals("later content", Files.readString(output.resolve("mapped/after")));
-        try (var files = Files.list(output.resolve("mapped"))) {
+        assertEquals("later content", readString(output.resolve("mapped/after")));
+        try (Stream<Path> files = Files.list(output.resolve("mapped"))) {
             assertEquals(
-                    List.of("after"),
-                    files.map(path -> path.getFileName().toString()).toList());
+                    Collections.singletonList("after"),
+                    files.map(path -> path.getFileName().toString()).collect(Collectors.toList()));
         }
     }
 
@@ -283,18 +292,18 @@ class TarHardLinkTest {
             entry(out, "after", "later content", null);
         }
         Path output = Files.createDirectory(temp.resolve("retained"));
-        Files.writeString(output.resolve("link"), "existing content");
+        writeString(output.resolve("link"), "existing content");
         TarUnArchiver extractor = unarchiver(source, output);
         extractor.setHardLinkFailureMode(mode);
         extractor.setOverwrite(true);
         extractor.setFileSelectors(new FileSelector[] {file -> !file.getName().equals("file")});
         extractor.extract();
-        assertEquals("existing content", Files.readString(output.resolve("link")));
-        assertEquals("later content", Files.readString(output.resolve("after")));
-        try (var files = Files.list(output)) {
+        assertEquals("existing content", readString(output.resolve("link")));
+        assertEquals("later content", readString(output.resolve("after")));
+        try (Stream<Path> files = Files.list(output)) {
             assertEquals(
-                    List.of("after", "link"),
-                    files.map(path -> path.getFileName().toString()).sorted().toList());
+                    Arrays.asList("after", "link"),
+                    files.map(path -> path.getFileName().toString()).sorted().collect(Collectors.toList()));
         }
     }
 
@@ -310,12 +319,12 @@ class TarHardLinkTest {
         }
         Path output = Files.createDirectory(temp.resolve("directory-output"));
         Files.createDirectory(output.resolve("file"));
-        Files.writeString(output.resolve("link"), "existing content");
+        writeString(output.resolve("link"), "existing content");
         TarUnArchiver extractor = unarchiver(source, output);
         extractor.setHardLinkFailureMode(mode);
         extractor.setFileSelectors(new FileSelector[] {file -> !file.getName().equals("file")});
-        assertThrows(org.codehaus.plexus.archiver.ArchiverException.class, extractor::extract);
-        assertEquals("existing content", Files.readString(output.resolve("link")));
+        assertThrows(ArchiverException.class, extractor::extract);
+        assertEquals("existing content", readString(output.resolve("link")));
         assertFalse(Files.exists(output.resolve("after")));
     }
 
@@ -328,7 +337,7 @@ class TarHardLinkTest {
         extractor.setHardLinkFailureMode(mode);
         extractor.setFileSelectors(new FileSelector[] {file -> !file.getName().equals("file")});
         extractor.setFileMappers(new FileMapper[] {name -> name.equals("file") ? "../absent" : name});
-        assertThrows(org.codehaus.plexus.archiver.ArchiverException.class, extractor::extract);
+        assertThrows(ArchiverException.class, extractor::extract);
         assertFalse(Files.exists(output.resolve("link")));
         assertFalse(Files.exists(temp.resolve("absent")));
     }
@@ -338,11 +347,11 @@ class TarHardLinkTest {
     void overwriteDoesNotModifyExistingAliases() throws Exception {
         requireHardLinks();
         Path output = Files.createDirectory(temp.resolve("overwrite"));
-        Files.writeString(output.resolve("link"), "old data");
+        writeString(output.resolve("link"), "old data");
         Files.createLink(temp.resolve("old-alias"), output.resolve("link"));
         unarchiver(archive(false), output).extract();
-        assertEquals("archive content", Files.readString(output.resolve("link")));
-        assertEquals("old data", Files.readString(temp.resolve("old-alias")));
+        assertEquals("archive content", readString(output.resolve("link")));
+        assertEquals("old data", readString(temp.resolve("old-alias")));
         assertTrue(Files.isSameFile(output.resolve("link"), output.resolve("file")));
     }
 
@@ -351,12 +360,12 @@ class TarHardLinkTest {
     void overwritePolicyLinksToRetainedTarget() throws Exception {
         requireHardLinks();
         Path output = Files.createDirectory(temp.resolve("retained"));
-        Files.writeString(output.resolve("file"), "newer existing data");
+        writeString(output.resolve("file"), "newer existing data");
         TarUnArchiver unarchiver = unarchiver(archive(false), output);
         unarchiver.setOverwrite(false);
         unarchiver.extract();
-        assertEquals("newer existing data", Files.readString(output.resolve("file")));
-        assertEquals("newer existing data", Files.readString(output.resolve("link")));
+        assertEquals("newer existing data", readString(output.resolve("file")));
+        assertEquals("newer existing data", readString(output.resolve("link")));
         assertTrue(Files.isSameFile(output.resolve("link"), output.resolve("another")));
         assertTrue(Files.isSameFile(output.resolve("link"), output.resolve("file")));
     }
@@ -365,7 +374,7 @@ class TarHardLinkTest {
     @Test
     void unsupportedLinksDoNotSilentlyCopy() throws Exception {
         Path output = Files.createDirectory(temp.resolve("unsupported"));
-        Files.writeString(output.resolve("link"), "existing");
+        writeString(output.resolve("link"), "existing");
         TarUnArchiver unarchiver = new TarUnArchiver(archive(false).toFile()) {
             /** Simulates a filesystem without link support on every test platform. */
             @Override
@@ -375,10 +384,10 @@ class TarHardLinkTest {
         };
         unarchiver.setDestDirectory(output.toFile());
         unarchiver.setHardLinkFailureMode(HardLinkFailureMode.FAIL);
-        assertThrows(org.codehaus.plexus.archiver.ArchiverException.class, unarchiver::extract);
-        assertEquals("existing", Files.readString(output.resolve("link")));
-        assertEquals("archive content", Files.readString(output.resolve("file")));
-        try (var files = Files.list(output)) {
+        assertThrows(ArchiverException.class, unarchiver::extract);
+        assertEquals("existing", readString(output.resolve("link")));
+        assertEquals("archive content", readString(output.resolve("file")));
+        try (Stream<Path> files = Files.list(output)) {
             assertEquals(2, files.count());
         }
     }
@@ -404,7 +413,7 @@ class TarHardLinkTest {
         }
         Path output = Files.createDirectory(temp.resolve("invalid-output"));
         TarUnArchiver unarchiver = unarchiver(source, output);
-        assertThrows(org.codehaus.plexus.archiver.ArchiverException.class, unarchiver::extract);
+        assertThrows(ArchiverException.class, unarchiver::extract);
         assertFalse(Files.exists(output.resolve("link")));
     }
 
@@ -420,8 +429,8 @@ class TarHardLinkTest {
         }
         TarUnArchiver unarchiver = unarchiver(archive(false), output);
         unarchiver.setFileMappers(new FileMapper[] {name -> "redirect/" + name});
-        assertThrows(org.codehaus.plexus.archiver.ArchiverException.class, unarchiver::extract);
-        try (var files = Files.list(outside)) {
+        assertThrows(ArchiverException.class, unarchiver::extract);
+        try (Stream<Path> files = Files.list(outside)) {
             assertEquals(0, files.count());
         }
     }
@@ -436,11 +445,11 @@ class TarHardLinkTest {
         Path output = Files.createDirectory(temp.resolve("output"));
         Path target = (location.equals("inside") ? output : temp).resolve("real");
         if (!location.equals("missing")) {
-            Files.writeString(target, "original");
+            writeString(target, "original");
         }
         Path link = output.resolve(targetLink ? "file" : "link");
         Path retained = output.resolve(targetLink ? "link" : "file");
-        Files.writeString(retained, "retained");
+        writeString(retained, "retained");
         try {
             Files.createSymbolicLink(link, target);
         } catch (IOException | UnsupportedOperationException e) {
@@ -448,15 +457,15 @@ class TarHardLinkTest {
         }
         TarUnArchiver unarchiver = unarchiver(archive(false), output);
         unarchiver.setFileSelectors(new FileSelector[] {file -> file.getName().equals("link")});
-        assertThrows(org.codehaus.plexus.archiver.ArchiverException.class, unarchiver::extract);
+        assertThrows(ArchiverException.class, unarchiver::extract);
         assertEquals(target, Files.readSymbolicLink(link));
-        assertEquals("retained", Files.readString(retained));
+        assertEquals("retained", readString(retained));
         if (location.equals("missing")) {
             assertFalse(Files.exists(target, LinkOption.NOFOLLOW_LINKS));
         } else {
-            assertEquals("original", Files.readString(target));
+            assertEquals("original", readString(target));
         }
-        try (var files = Files.list(output)) {
+        try (Stream<Path> files = Files.list(output)) {
             assertFalse(files.anyMatch(path -> path.getFileName().toString().startsWith(".plexus-link-")));
         }
     }
@@ -474,8 +483,8 @@ class TarHardLinkTest {
         }
         Path output = Files.createDirectory(temp.resolve("duplicates-output"));
         unarchiver(source, output).extract();
-        assertEquals("old", Files.readString(output.resolve("old-link")));
-        assertEquals("new", Files.readString(output.resolve("new-link")));
+        assertEquals("old", readString(output.resolve("old-link")));
+        assertEquals("new", readString(output.resolve("new-link")));
         assertTrue(Files.isSameFile(output.resolve("file"), output.resolve("new-link")));
         assertFalse(Files.isSameFile(output.resolve("old-link"), output.resolve("new-link")));
     }
@@ -494,7 +503,7 @@ class TarHardLinkTest {
         Path output = Files.createDirectory(temp.resolve("many-output"));
         TarUnArchiver unarchiver = unarchiver(source, output);
         unarchiver.extract();
-        assertEquals("data", Files.readString(output.resolve("link0")));
+        assertEquals("data", readString(output.resolve("link0")));
         assertTrue(Files.isSameFile(output.resolve("link0"), output.resolve("link512")));
         assertEquals(
                 1234567000000L,
@@ -524,8 +533,8 @@ class TarHardLinkTest {
             assertEquals(0, last.getSize());
             TarResource resource = new TarResource(file, last);
             assertEquals(4, resource.getSize());
-            try (var contents = resource.getContents()) {
-                assertEquals("data", new String(contents.readAllBytes(), StandardCharsets.UTF_8));
+            try (InputStream contents = resource.getContents()) {
+                assertEquals("data", IOUtils.toString(contents, StandardCharsets.UTF_8));
             }
         }
     }
@@ -535,23 +544,7 @@ class TarHardLinkTest {
     @EnumSource(TarUnArchiver.UntarCompressionMethod.class)
     void compressedLinksAndContentSelectors(TarUnArchiver.UntarCompressionMethod method) throws Exception {
         requireHardLinks();
-        Path source = archive(false);
-        if (method != TarUnArchiver.UntarCompressionMethod.NONE) {
-            String algorithm = switch (method) {
-                case GZIP -> "gz";
-                case BZIP2 -> "bzip2";
-                case SNAPPY -> "snappy-framed";
-                case XZ -> "xz";
-                case ZSTD -> "zstd";
-                default -> throw new IllegalArgumentException();
-            };
-            Path compressed = Files.createTempFile(temp, "compressed", ".tar");
-            try (var out = new org.apache.commons.compress.compressors.CompressorStreamFactory()
-                    .createCompressorOutputStream(algorithm, Files.newOutputStream(compressed))) {
-                Files.copy(source, out);
-            }
-            source = compressed;
-        }
+        Path source = compress(archive(false), method);
         Path output = Files.createDirectory(temp.resolve("compressed-output"));
         TarUnArchiver unarchiver = unarchiver(source, output);
         unarchiver.setCompression(method);
@@ -560,13 +553,13 @@ class TarHardLinkTest {
                 if (!file.getName().equals("link")) {
                     return file.getName().equals("file");
                 }
-                try (var input = file.getContents()) {
-                    return new String(input.readAllBytes(), StandardCharsets.UTF_8).equals("archive content");
+                try (InputStream input = file.getContents()) {
+                    return IOUtils.toString(input, StandardCharsets.UTF_8).equals("archive content");
                 }
             }
         });
         unarchiver.extract();
-        assertEquals("archive content", Files.readString(output.resolve("link")));
+        assertEquals("archive content", readString(output.resolve("link")));
     }
     /** Applying a link header's timestamp or permissions would also modify the payload inode. */
     @Test
@@ -616,8 +609,39 @@ class TarHardLinkTest {
         });
         unarchiver.extract();
         assertEquals(3, mappings.get());
-        assertEquals("replacement", Files.readString(output.resolve("same")));
-        assertEquals("replacement", Files.readString(output.resolve("alias")));
+        assertEquals("replacement", readString(output.resolve("same")));
+        assertEquals("replacement", readString(output.resolve("alias")));
         assertTrue(Files.isSameFile(output.resolve("same"), output.resolve("alias")));
+    }
+
+    /** Compresses an independently written TAR fixture with the requested decoder's matching format. */
+    static Path compress(Path source, TarUnArchiver.UntarCompressionMethod method) throws Exception {
+        if (method == TarUnArchiver.UntarCompressionMethod.NONE) {
+            return source;
+        }
+        Path compressed = Files.createTempFile(source.getParent(), "compressed", ".tar");
+        try (OutputStream file = Files.newOutputStream(compressed);
+                OutputStream out =
+                        new CompressorStreamFactory().createCompressorOutputStream(compressorName(method), file)) {
+            Files.copy(source, out);
+        }
+        return compressed;
+    }
+
+    private static String compressorName(TarUnArchiver.UntarCompressionMethod method) {
+        switch (method) {
+            case GZIP:
+                return "gz";
+            case BZIP2:
+                return "bzip2";
+            case SNAPPY:
+                return "snappy-framed";
+            case XZ:
+                return "xz";
+            case ZSTD:
+                return "zstd";
+            default:
+                throw new IllegalArgumentException("Unexpected compression method " + method);
+        }
     }
 }

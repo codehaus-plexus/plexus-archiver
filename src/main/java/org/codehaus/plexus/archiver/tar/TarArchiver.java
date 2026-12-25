@@ -27,6 +27,7 @@ import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.zip.GZIPOutputStream;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
@@ -360,22 +361,15 @@ public class TarArchiver extends AbstractArchiver {
                 || longFileMode.isTruncateMode()
                 || entry.getType() != ArchiveEntry.FILE
                 || (name = header.getName()).startsWith("/")
-                || Arrays.asList(name.split("/")).contains("..")
-                || !(entry.getResource() instanceof HardLinkIdentitySupplier supplier)) {
+                || Arrays.asList(name.split("/")).contains("..")) {
             return null;
         }
-        Object identity = supplier.getHardLinkIdentity();
-        return identity == null
-                ? null
-                : new HardLinkKey(
-                        identity,
-                        header.getMode(),
-                        header.getLongUserId(),
-                        header.getLongGroupId(),
-                        header.getUserName(),
-                        header.getGroupName(),
-                        header.getModTime().getTime(),
-                        header.getSize());
+        PlexusIoResource resource = entry.getResource();
+        if (!(resource instanceof HardLinkIdentitySupplier)) {
+            return null;
+        }
+        Object identity = ((HardLinkIdentitySupplier) resource).getHardLinkIdentity();
+        return identity == null ? null : new HardLinkKey(identity, header);
     }
 
     /** Constructs a zero-payload link while retaining the effective metadata already calculated. */
@@ -392,8 +386,48 @@ public class TarArchiver extends AbstractArchiver {
     }
 
     /** Includes output metadata because one inode cannot preserve conflicting attributes. */
-    private record HardLinkKey(
-            Object identity, int mode, long uid, long gid, String user, String group, long modified, long size) {}
+    private static final class HardLinkKey {
+        private final Object identity;
+        private final int mode;
+        private final long uid;
+        private final long gid;
+        private final String user;
+        private final String group;
+        private final long modified;
+        private final long size;
+
+        private HardLinkKey(Object identity, TarArchiveEntry header) {
+            this.identity = identity;
+            mode = header.getMode();
+            uid = header.getLongUserId();
+            gid = header.getLongGroupId();
+            user = header.getUserName();
+            group = header.getGroupName();
+            modified = header.getModTime().getTime();
+            size = header.getSize();
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (!(obj instanceof HardLinkKey)) {
+                return false;
+            }
+            HardLinkKey other = (HardLinkKey) obj;
+            return mode == other.mode
+                    && uid == other.uid
+                    && gid == other.gid
+                    && modified == other.modified
+                    && size == other.size
+                    && identity.equals(other.identity)
+                    && Objects.equals(user, other.user)
+                    && Objects.equals(group, other.group);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(identity, mode, uid, gid, user, group, modified, size);
+        }
+    }
 
     /**
      * Valid Modes for Compression attribute to Tar Task

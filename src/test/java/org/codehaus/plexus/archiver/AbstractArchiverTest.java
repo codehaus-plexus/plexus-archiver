@@ -29,6 +29,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.codehaus.plexus.archiver.TestFiles.writeString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -205,7 +206,7 @@ class AbstractArchiverTest {
         AtomicInteger iteratorCloses = new AtomicInteger();
         AtomicInteger streamCloses = new AtomicInteger();
         AtomicInteger collectionCloses = new AtomicInteger();
-        Path file = Files.writeString(temp.resolve("file"), "payload");
+        Path file = writeString(temp.resolve("file"), "payload");
         PlexusIoFileResource original = (PlexusIoFileResource) ResourceFactory.createResource(file.toFile());
         PlexusIoResource resource = new PlexusIoFileResource(file.toFile(), "file", original.getAttributes()) {
             @Override
