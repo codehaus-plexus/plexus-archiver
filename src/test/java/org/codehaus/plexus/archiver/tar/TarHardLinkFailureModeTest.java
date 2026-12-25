@@ -23,12 +23,12 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.util.Set;
+import java.util.Collections;
+import java.util.stream.Stream;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.apache.commons.compress.archivers.tar.TarConstants;
-import org.apache.commons.compress.compressors.CompressorStreamFactory;
 import org.codehaus.plexus.archiver.ArchiverException;
 import org.codehaus.plexus.archiver.HardLinkFailureMode;
 import org.codehaus.plexus.archiver.SymlinkFailureMode;
@@ -40,6 +40,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.codehaus.plexus.archiver.TestFiles.readString;
+import static org.codehaus.plexus.archiver.TestFiles.writeString;
+import static org.codehaus.plexus.archiver.tar.TarHardLinkTest.compress;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -108,13 +111,13 @@ class TarHardLinkFailureModeTest {
     }
 
     private void assertNoStaging(Path output) throws IOException {
-        try (var paths = Files.walk(output)) {
+        try (Stream<Path> paths = Files.walk(output)) {
             assertFalse(paths.anyMatch(path -> path.getFileName().toString().startsWith(".plexus-link-")));
         }
     }
 
     private void requireHardLinks() throws IOException {
-        Path source = Files.writeString(temp.resolve("capability-file"), "probe");
+        Path source = writeString(temp.resolve("capability-file"), "probe");
         try {
             Files.createLink(temp.resolve("capability-link"), source);
         } catch (IOException | UnsupportedOperationException e) {
@@ -149,7 +152,7 @@ class TarHardLinkFailureModeTest {
         extractor.unsupported = unsupported;
         extractor.extract();
         assertEquals(1, extractor.attempts);
-        assertEquals("new", Files.readString(output.resolve("alias")));
+        assertEquals("new", readString(output.resolve("alias")));
         assertFalse(Files.isSameFile(output.resolve("file"), output.resolve("alias")));
         assertEquals(
                 Files.getLastModifiedTime(output.resolve("file")), Files.getLastModifiedTime(output.resolve("alias")));
@@ -164,31 +167,15 @@ class TarHardLinkFailureModeTest {
     @ParameterizedTest
     @EnumSource(TarUnArchiver.UntarCompressionMethod.class)
     void resolvesMappedChainsWithEveryDecoder(TarUnArchiver.UntarCompressionMethod method) throws Exception {
-        Path source = archive("file", "payload", "alias", "->file", "another", "->alias");
-        if (method != TarUnArchiver.UntarCompressionMethod.NONE) {
-            String algorithm = switch (method) {
-                case GZIP -> "gz";
-                case BZIP2 -> "bzip2";
-                case SNAPPY -> "snappy-framed";
-                case XZ -> "xz";
-                case ZSTD -> "zstd";
-                default -> throw new IllegalArgumentException();
-            };
-            Path compressed = Files.createTempFile(temp, "compressed", ".tar");
-            try (var out = new CompressorStreamFactory()
-                    .createCompressorOutputStream(algorithm, Files.newOutputStream(compressed))) {
-                Files.copy(source, out);
-            }
-            source = compressed;
-        }
+        Path source = compress(archive("file", "payload", "alias", "->file", "another", "->alias"), method);
         Path output = output();
         RefusingTar extractor = new RefusingTar(source, output);
         extractor.setCompression(method);
         extractor.setFileMappers(new FileMapper[] {name -> "mapped/" + name});
         extractor.extract();
         assertEquals(1, extractor.attempts, "A dependent queued alias has no native target yet");
-        assertEquals("payload", Files.readString(output.resolve("mapped/alias")));
-        assertEquals("payload", Files.readString(output.resolve("mapped/another")));
+        assertEquals("payload", readString(output.resolve("mapped/alias")));
+        assertEquals("payload", readString(output.resolve("mapped/another")));
         assertFalse(Files.isSameFile(output.resolve("mapped/alias"), output.resolve("mapped/another")));
         assertNoStaging(output);
     }
@@ -216,7 +203,7 @@ class TarHardLinkFailureModeTest {
         extractor.setHardLinkFailureMode(HardLinkFailureMode.SKIP);
         extractor.extract();
         assertFalse(Files.exists(output.resolve("alias")));
-        assertEquals("done", Files.readString(output.resolve("after")));
+        assertEquals("done", readString(output.resolve("after")));
         assertNoStaging(output);
     }
 
@@ -224,11 +211,11 @@ class TarHardLinkFailureModeTest {
     @ValueSource(booleans = {false, true})
     void honorsOverwritePolicy(boolean overwrite) throws Exception {
         Path output = output();
-        Files.writeString(output.resolve("alias"), "existing");
+        writeString(output.resolve("alias"), "existing");
         RefusingTar extractor = new RefusingTar(archive("file", "payload", "alias", "->file"), output);
         extractor.setOverwrite(overwrite);
         extractor.extract();
-        assertEquals(overwrite ? "payload" : "existing", Files.readString(output.resolve("alias")));
+        assertEquals(overwrite ? "payload" : "existing", readString(output.resolve("alias")));
         assertEquals(overwrite ? 1 : 0, extractor.attempts);
         assertNoStaging(output);
     }
@@ -239,7 +226,7 @@ class TarHardLinkFailureModeTest {
         RefusingTar extractor =
                 new RefusingTar(archive("file", "payload", "alias", "->file", "alias", "later"), output);
         extractor.extract();
-        assertEquals("later", Files.readString(output.resolve("alias")));
+        assertEquals("later", readString(output.resolve("alias")));
         assertNoStaging(output);
     }
 
@@ -250,17 +237,17 @@ class TarHardLinkFailureModeTest {
                         archive("file", "payload", "alias", "->file", "another", "->alias", "alias", "replacement"),
                         output)
                 .extract();
-        assertEquals("replacement", Files.readString(output.resolve("another")));
+        assertEquals("replacement", readString(output.resolve("another")));
         assertNoStaging(output);
     }
 
     @Test
     void occupiedSymlinkEntryDoesNotCancelTheQueuedCopy() throws Exception {
         Path output = output();
-        Files.writeString(output.resolve("alias"), "existing");
+        writeString(output.resolve("alias"), "existing");
         new RefusingTar(archive("file", "payload", "alias", "->file", "alias", "~>file"), output).extract();
         assertFalse(Files.isSymbolicLink(output.resolve("alias")));
-        assertEquals("payload", Files.readString(output.resolve("alias")));
+        assertEquals("payload", readString(output.resolve("alias")));
         assertNoStaging(output);
     }
 
@@ -284,7 +271,7 @@ class TarHardLinkFailureModeTest {
                 };
         extractor.extract();
         assertEquals(2, extractor.attempts);
-        assertEquals("replacement", Files.readString(output.resolve("alias")));
+        assertEquals("replacement", readString(output.resolve("alias")));
         assertTrue(Files.isSameFile(output.resolve("alias"), output.resolve("other")));
         assertNoStaging(output);
     }
@@ -293,11 +280,11 @@ class TarHardLinkFailureModeTest {
     void replacingAnOutputDoesNotModifyItsOtherAliases() throws Exception {
         requireHardLinks();
         Path output = output();
-        Path alias = Files.writeString(output.resolve("alias"), "existing");
+        Path alias = writeString(output.resolve("alias"), "existing");
         Path retained = Files.createLink(temp.resolve("retained"), alias);
         new RefusingTar(archive("file", "payload", "alias", "->file"), output).extract();
-        assertEquals("existing", Files.readString(retained));
-        assertEquals("payload", Files.readString(alias));
+        assertEquals("existing", readString(retained));
+        assertEquals("payload", readString(alias));
         assertFalse(Files.isSameFile(alias, retained));
         assertNoStaging(output);
     }
@@ -311,12 +298,12 @@ class TarHardLinkFailureModeTest {
             entry(out, "alias", "older", 1000);
         }
         Path output = output();
-        Files.writeString(output.resolve("alias"), "existing");
+        writeString(output.resolve("alias"), "existing");
         Files.setLastModifiedTime(output.resolve("alias"), FileTime.fromMillis(2000));
         RefusingTar extractor = new RefusingTar(source, output);
         extractor.setOverwrite(false);
         extractor.extract();
-        assertEquals("payload", Files.readString(output.resolve("alias")));
+        assertEquals("payload", readString(output.resolve("alias")));
     }
 
     @Test
@@ -324,7 +311,7 @@ class TarHardLinkFailureModeTest {
         Path output = output();
         new RefusingTar(archive("first", "old", "second", "new", "alias", "->first", "alias", "->second"), output)
                 .extract();
-        assertEquals("new", Files.readString(output.resolve("alias")));
+        assertEquals("new", readString(output.resolve("alias")));
     }
 
     @Test
@@ -339,7 +326,7 @@ class TarHardLinkFailureModeTest {
     @Test
     void rechecksOverwriteEligibilityBeforeCopying() throws Exception {
         Path output = output();
-        Files.writeString(output.resolve("alias"), "existing");
+        writeString(output.resolve("alias"), "existing");
         Files.setLastModifiedTime(output.resolve("alias"), FileTime.fromMillis(1000));
         RefusingTar extractor =
                 new RefusingTar(archive("file", "payload", "alias", "->file", "after", "done"), output) {
@@ -358,7 +345,7 @@ class TarHardLinkFailureModeTest {
         extractor.setOverwrite(false);
         extractor.extract();
         assertEquals(1, extractor.attempts);
-        assertEquals("existing", Files.readString(output.resolve("alias")));
+        assertEquals("existing", readString(output.resolve("alias")));
     }
 
     @ParameterizedTest
@@ -366,20 +353,20 @@ class TarHardLinkFailureModeTest {
     void excludedTargetsAreCopiedOnlyWhenPresent(boolean existing) throws Exception {
         Path output = output();
         if (existing) {
-            Files.writeString(output.resolve("file"), "existing");
+            writeString(output.resolve("file"), "existing");
         }
         RefusingTar extractor =
                 new RefusingTar(archive("file", "archived", "alias", "->file", "after", "done"), output);
         extractor.setFileSelectors(new FileSelector[] {file -> !file.getName().equals("file")});
         extractor.extract();
         if (existing) {
-            assertEquals("existing", Files.readString(output.resolve("alias")));
+            assertEquals("existing", readString(output.resolve("alias")));
             assertEquals(1, extractor.attempts);
         } else {
             assertEquals(0, extractor.attempts);
             assertFalse(Files.exists(output.resolve("alias")));
         }
-        assertEquals("done", Files.readString(output.resolve("after")));
+        assertEquals("done", readString(output.resolve("after")));
         assertNoStaging(output);
     }
 
@@ -387,14 +374,14 @@ class TarHardLinkFailureModeTest {
     @ValueSource(strings = {"missing", "../outside", "/outside", "alias"})
     void invalidRelationshipsDoNotUseFallback(String target) throws Exception {
         Path output = output();
-        Files.writeString(output.resolve("missing"), "unrelated on-disk file");
+        writeString(output.resolve("missing"), "unrelated on-disk file");
         RefusingTar extractor =
                 new RefusingTar(archive("file", "payload", "alias", "->" + target, "after", "done"), output);
         assertThrows(ArchiverException.class, extractor::extract);
         assertEquals(0, extractor.attempts);
         assertFalse(Files.exists(output.resolve("alias")));
         assertFalse(Files.exists(output.resolve("after")));
-        assertEquals("unrelated on-disk file", Files.readString(output.resolve("missing")));
+        assertEquals("unrelated on-disk file", readString(output.resolve("missing")));
         assertNoStaging(output);
     }
 
@@ -402,7 +389,7 @@ class TarHardLinkFailureModeTest {
     @ValueSource(strings = {"missing", "directory", "symlink"})
     void onlyAbsentDeferredTargetsAreSkipped(String kind) throws Exception {
         Path output = output();
-        Path outside = Files.writeString(temp.resolve("outside"), "secret");
+        Path outside = writeString(temp.resolve("outside"), "secret");
         if (kind.equals("symlink")) {
             try {
                 Files.createSymbolicLink(temp.resolve("capability"), outside);
@@ -438,8 +425,8 @@ class TarHardLinkFailureModeTest {
         }
         assertFalse(Files.exists(output.resolve("alias")));
         assertFalse(Files.exists(output.resolve("dependent")));
-        assertEquals("done", Files.readString(output.resolve("after")));
-        assertEquals("secret", Files.readString(outside));
+        assertEquals("done", readString(output.resolve("after")));
+        assertEquals("secret", readString(outside));
         assertNoStaging(output);
     }
 
@@ -450,7 +437,7 @@ class TarHardLinkFailureModeTest {
         Path other = kind.equals("outside") || kind.equals("destination")
                 ? Files.createDirectory(temp.resolve("outside"))
                 : Files.createDirectory(output.resolve("inside"));
-        Files.writeString(other.resolve("file"), "replacement");
+        writeString(other.resolve("file"), "replacement");
         try {
             Files.createSymbolicLink(temp.resolve("capability"), other);
         } catch (IOException | UnsupportedOperationException e) {
@@ -476,12 +463,12 @@ class TarHardLinkFailureModeTest {
         extractor.setFailOnSymlinkTraversal(kind.equals("inside-strict"));
         if (kind.equals("inside-default")) {
             extractor.extract();
-            assertEquals("replacement", Files.readString(output.resolve(alias)));
+            assertEquals("replacement", readString(output.resolve(alias)));
         } else {
             assertThrows(ArchiverException.class, extractor::extract);
             assertFalse(Files.exists(output.resolve(alias)));
         }
-        assertEquals("replacement", Files.readString(other.resolve("file")));
+        assertEquals("replacement", readString(other.resolve("file")));
         assertFalse(Files.exists(other.resolve("link")));
         assertNoStaging(output);
         assertNoStaging(other);
@@ -491,7 +478,7 @@ class TarHardLinkFailureModeTest {
     @EnumSource(HardLinkFailureMode.class)
     void targetDisappearingDuringLinkCreationIsSkipped(HardLinkFailureMode mode) throws Exception {
         Path output = output();
-        Files.writeString(output.resolve("alias"), "existing");
+        writeString(output.resolve("alias"), "existing");
         TarUnArchiver extractor =
                 new TarUnArchiver(archive("file", "payload", "alias", "->file", "after", "done")
                         .toFile()) {
@@ -504,8 +491,8 @@ class TarHardLinkFailureModeTest {
         extractor.setDestDirectory(output.toFile());
         extractor.setHardLinkFailureMode(mode);
         extractor.extract();
-        assertEquals("existing", Files.readString(output.resolve("alias")));
-        assertEquals("done", Files.readString(output.resolve("after")));
+        assertEquals("existing", readString(output.resolve("alias")));
+        assertEquals("done", readString(output.resolve("after")));
         assertNoStaging(output);
     }
 
@@ -513,7 +500,7 @@ class TarHardLinkFailureModeTest {
     @EnumSource(HardLinkFailureMode.class)
     void targetBecomingNonRegularDuringLinkCreationRemainsFatal(HardLinkFailureMode mode) throws Exception {
         Path output = output();
-        Files.writeString(output.resolve("alias"), "existing");
+        writeString(output.resolve("alias"), "existing");
         TarUnArchiver extractor =
                 new TarUnArchiver(archive("file", "payload", "alias", "->file", "after", "done")
                         .toFile()) {
@@ -527,7 +514,7 @@ class TarHardLinkFailureModeTest {
         extractor.setDestDirectory(output.toFile());
         extractor.setHardLinkFailureMode(mode);
         assertThrows(ArchiverException.class, extractor::extract);
-        assertEquals("existing", Files.readString(output.resolve("alias")));
+        assertEquals("existing", readString(output.resolve("alias")));
         assertFalse(Files.exists(output.resolve("after")));
         assertNoStaging(output);
     }
@@ -538,18 +525,18 @@ class TarHardLinkFailureModeTest {
         Path output = output();
         assumeTrue(Files.getFileStore(output).supportsFileAttributeView("posix"), "POSIX search permissions required");
         Path parent = Files.createDirectory(output.resolve("locked"));
-        Files.writeString(parent.resolve("file"), "existing target");
-        Files.writeString(output.resolve("alias"), "existing alias");
+        writeString(parent.resolve("file"), "existing target");
+        writeString(output.resolve("alias"), "existing alias");
         RefusingTar extractor =
                 new RefusingTar(archive("locked/file", "archived", "alias", "->locked/file", "after", "done"), output);
         extractor.setHardLinkFailureMode(mode);
         extractor.setFileSelectors(new FileSelector[] {file -> !file.getName().equals("locked/file")});
         try {
-            Files.setPosixFilePermissions(parent, Set.of());
+            Files.setPosixFilePermissions(parent, Collections.emptySet());
             assumeTrue(!Files.isExecutable(parent), "Process bypasses search permissions");
             assertThrows(ArchiverException.class, extractor::extract);
             assertEquals(0, extractor.attempts);
-            assertEquals("existing alias", Files.readString(output.resolve("alias")));
+            assertEquals("existing alias", readString(output.resolve("alias")));
             assertFalse(Files.exists(output.resolve("after")));
         } finally {
             Files.setPosixFilePermissions(parent, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
@@ -568,12 +555,12 @@ class TarHardLinkFailureModeTest {
                     protected void createHardLink(Path link, Path existing) throws IOException {
                         Files.createLink(link, existing);
                         Files.createDirectory(output.resolve("alias"));
-                        Files.writeString(output.resolve("alias/child"), "occupied");
+                        writeString(output.resolve("alias/child"), "occupied");
                     }
                 };
         extractor.setDestDirectory(output.toFile());
         assertThrows(ArchiverException.class, extractor::extract);
-        assertEquals("occupied", Files.readString(output.resolve("alias/child")));
+        assertEquals("occupied", readString(output.resolve("alias/child")));
         assertFalse(Files.exists(output.resolve("after")));
         assertNoStaging(output);
     }
@@ -582,14 +569,14 @@ class TarHardLinkFailureModeTest {
     void copyFailurePreservesExistingOutputAndCleansStaging() throws Exception {
         Path output = output();
         assumeTrue(Files.getFileStore(output).supportsFileAttributeView("posix"), "POSIX read permissions required");
-        Path probe = Files.writeString(temp.resolve("read-permission-probe"), "probe");
+        Path probe = writeString(temp.resolve("read-permission-probe"), "probe");
         try {
-            Files.setPosixFilePermissions(probe, Set.of());
+            Files.setPosixFilePermissions(probe, Collections.emptySet());
             assumeTrue(!Files.isReadable(probe), "Process bypasses read permissions");
         } finally {
             Files.setPosixFilePermissions(probe, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
         }
-        Files.writeString(output.resolve("alias"), "existing");
+        writeString(output.resolve("alias"), "existing");
         RefusingTar extractor =
                 new RefusingTar(archive("file", "payload", "alias", "->file", "after", "done"), output) {
                     @Override
@@ -597,7 +584,7 @@ class TarHardLinkFailureModeTest {
                         super.onEntryExtracted(destination);
                         if (destination.getFileName().toString().equals("after")) {
                             try {
-                                Files.setPosixFilePermissions(output.resolve("file"), Set.of());
+                                Files.setPosixFilePermissions(output.resolve("file"), Collections.emptySet());
                             } catch (IOException e) {
                                 throw new UncheckedIOException(e);
                             }
@@ -606,7 +593,7 @@ class TarHardLinkFailureModeTest {
                 };
         try {
             assertThrows(ArchiverException.class, extractor::extract);
-            assertEquals("existing", Files.readString(output.resolve("alias")));
+            assertEquals("existing", readString(output.resolve("alias")));
             assertNoStaging(output);
         } finally {
             if (Files.exists(output.resolve("file"))) {
@@ -625,7 +612,7 @@ class TarHardLinkFailureModeTest {
         assertFalse(Files.exists(output.resolve("alias")));
         extractor.setSourceFile(archive("after", "done").toFile());
         extractor.extract();
-        assertEquals("done", Files.readString(output.resolve("after")));
+        assertEquals("done", readString(output.resolve("after")));
         assertFalse(Files.exists(output.resolve("alias")));
         assertNoStaging(output);
     }
