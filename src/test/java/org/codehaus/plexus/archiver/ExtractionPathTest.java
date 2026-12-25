@@ -30,10 +30,13 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import java.util.zip.GZIPOutputStream;
 
@@ -61,6 +64,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import static org.codehaus.plexus.archiver.TestFiles.readString;
+import static org.codehaus.plexus.archiver.TestFiles.writeString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -369,7 +374,7 @@ class ExtractionPathTest {
     @EnumSource(Format.class)
     void rejectsDirectoryOverExistingFile(Format format) throws Exception {
         Path root = Files.createDirectory(temp.resolve("root"));
-        Path file = Files.writeString(root.resolve("entry"), "original");
+        Path file = writeString(root.resolve("entry"), "original");
         Files.setLastModifiedTime(file, FileTime.fromMillis(1500000000000L));
         Throwable failure =
                 assertThrows(ArchiverException.class, () -> extract(format, root, "entry/", Kind.DIRECTORY, ""));
@@ -377,7 +382,7 @@ class ExtractionPathTest {
             failure = failure.getCause();
         }
         assertInstanceOf(java.nio.file.FileAlreadyExistsException.class, failure);
-        assertEquals("original", Files.readString(file));
+        assertEquals("original", readString(file));
         assertEquals(1500000000000L, Files.getLastModifiedTime(file).toMillis());
     }
 
@@ -766,13 +771,13 @@ class ExtractionPathTest {
             if (kind == Kind.DIRECTORY) {
                 Files.createDirectory(target);
             } else {
-                Files.writeString(target, "original");
+                writeString(target, "original");
             }
             Files.setLastModifiedTime(target, FileTime.fromMillis(1500000000000L));
         }
         Path link = root.resolve("entry");
         symlink(link, target);
-        Path newTarget = Files.writeString(root.resolve("new-target"), "new target contents");
+        Path newTarget = writeString(root.resolve("new-target"), "new target contents");
         FileTime targetTime = FileTime.fromMillis(1500000000000L);
         Files.setLastModifiedTime(newTarget, targetTime);
         String value = kind == Kind.SYMLINK ? "new-target" : "replacement";
@@ -786,19 +791,19 @@ class ExtractionPathTest {
             extractor.extract();
             if (kind == Kind.FILE) {
                 assertTrue(Files.isRegularFile(link, LinkOption.NOFOLLOW_LINKS));
-                assertEquals("replacement", Files.readString(link));
+                assertEquals("replacement", readString(link));
             } else {
-                assertEquals(overwrite ? Path.of("new-target") : target, Files.readSymbolicLink(link));
+                assertEquals(overwrite ? Paths.get("new-target") : target, Files.readSymbolicLink(link));
             }
         }
-        assertEquals("new target contents", Files.readString(newTarget));
+        assertEquals("new target contents", readString(newTarget));
         assertEquals(targetTime, Files.getLastModifiedTime(newTarget));
         if (location.equals("missing")) {
             assertFalse(Files.exists(target, LinkOption.NOFOLLOW_LINKS));
         } else if (kind == Kind.DIRECTORY) {
             assertTrue(Files.isDirectory(target));
         } else {
-            assertEquals("original", Files.readString(target));
+            assertEquals("original", readString(target));
         }
         if (!location.equals("missing")) {
             assertEquals(1500000000000L, Files.getLastModifiedTime(target).toMillis());
@@ -814,12 +819,12 @@ class ExtractionPathTest {
         symlink(entry, first);
 
         extract(Format.TAR, temp, "entry", Kind.SYMLINK, "second");
-        assertEquals(Path.of("second"), Files.readSymbolicLink(entry));
+        assertEquals(Paths.get("second"), Files.readSymbolicLink(entry));
         assertTrue(Files.isSameFile(entry, second));
 
         extract(Format.TAR, temp, "entry", Kind.FILE, "contents");
         assertTrue(Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS));
-        assertEquals("contents", Files.readString(entry));
+        assertEquals("contents", readString(entry));
         assertTrue(Files.isDirectory(first));
         assertTrue(Files.isDirectory(second));
     }
@@ -827,7 +832,7 @@ class ExtractionPathTest {
     /** An unreadable file entry leaves the old link in place and cleans up the incomplete replacement. */
     @Test
     void preservesFinalSymlinkOnReadFailure() throws Exception {
-        Path target = Files.writeString(temp.resolve("target"), "original");
+        Path target = writeString(temp.resolve("target"), "original");
         Path entry = temp.resolve("entry");
         symlink(entry, target);
         IOException failure = new IOException("Cannot read archive member");
@@ -853,8 +858,8 @@ class ExtractionPathTest {
                                 null,
                                 null)));
         assertEquals(target, Files.readSymbolicLink(entry));
-        assertEquals("original", Files.readString(target));
-        try (var children = Files.list(temp)) {
+        assertEquals("original", readString(target));
+        try (Stream<Path> children = Files.list(temp)) {
             assertEquals(2, children.count());
         }
     }
@@ -869,11 +874,11 @@ class ExtractionPathTest {
     @EnumSource(Format.class)
     void symlinkMetadataDoesNotFollowTarget(Format format) throws Exception {
         Path root = Files.createDirectory(temp.resolve("root"));
-        Path target = Files.writeString(temp.resolve("target"), "original");
+        Path target = writeString(temp.resolve("target"), "original");
         symlink(temp.resolve("probe"), target);
         Files.setLastModifiedTime(target, FileTime.fromMillis(1500000000000L));
-        var attributes = Files.readAttributes(target, "basic:lastModifiedTime");
-        var permissions = PosixFilePermissions.fromString("rw-------");
+        Map<String, Object> attributes = Files.readAttributes(target, "basic:lastModifiedTime");
+        Set<PosixFilePermission> permissions = PosixFilePermissions.fromString("rw-------");
         boolean posix = Files.getFileStore(target).supportsFileAttributeView("posix");
         if (posix) {
             Files.setPosixFilePermissions(target, permissions);
@@ -887,7 +892,7 @@ class ExtractionPathTest {
         if (posix) {
             assertEquals(permissions, Files.getPosixFilePermissions(target));
         }
-        assertEquals("original", Files.readString(target));
+        assertEquals("original", readString(target));
     }
 
     /**
@@ -902,12 +907,12 @@ class ExtractionPathTest {
             names = {"TAR", "ZIP", "JAR"})
     void setsTimestampOnTheLinkItself(Format format) throws Exception {
         Path root = Files.createDirectory(temp.resolve("root"));
-        Path target = Files.writeString(root.resolve("target"), "original");
+        Path target = writeString(root.resolve("target"), "original");
         FileTime targetTime = FileTime.fromMillis(1500000000000L);
         Files.setLastModifiedTime(target, targetTime);
 
         Path probe = root.resolve("probe");
-        symlink(probe, Path.of("target"));
+        symlink(probe, Paths.get("target"));
         FileTime entryTime = FileTime.fromMillis(ENTRY_TIME_MILLIS);
         BasicFileAttributeView probeAttributes =
                 Files.getFileAttributeView(probe, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
@@ -924,7 +929,7 @@ class ExtractionPathTest {
 
         extract(format, root, "entry", Kind.SYMLINK, "target");
         Path link = root.resolve("entry");
-        assertEquals(Path.of("target"), Files.readSymbolicLink(link));
+        assertEquals(Paths.get("target"), Files.readSymbolicLink(link));
         assertEquals(entryTime, Files.getLastModifiedTime(link, LinkOption.NOFOLLOW_LINKS));
         assertEquals(targetTime, Files.getLastModifiedTime(target));
     }
@@ -972,13 +977,5 @@ class ExtractionPathTest {
         }
         assertInstanceOf(FileSystemLoopException.class, error);
         assertFalse(Files.exists(real.resolve("rejected")));
-    }
-
-    private static String readString(Path file) throws IOException {
-        return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
-    }
-
-    private static Path writeString(Path file, String content) throws IOException {
-        return Files.write(file, content.getBytes(StandardCharsets.UTF_8));
     }
 }

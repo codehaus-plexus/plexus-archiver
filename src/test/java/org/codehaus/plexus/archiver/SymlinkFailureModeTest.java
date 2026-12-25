@@ -21,7 +21,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.text.Normalizer;
+import java.util.stream.Stream;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
@@ -39,6 +41,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.codehaus.plexus.archiver.TestFiles.writeString;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
@@ -239,11 +242,11 @@ class SymlinkFailureModeTest {
     @EnumSource(SymlinkFailureMode.class)
     void refusedReplacementPreservesExistingLink(SymlinkFailureMode mode) throws Exception {
         TarUnArchiver extractor = refusingTar(tar("link", "->new"));
-        Files.writeString(dest.resolve("old"), "old contents");
-        Files.writeString(dest.resolve("new"), "new contents");
+        writeString(dest.resolve("old"), "old contents");
+        writeString(dest.resolve("new"), "new contents");
         Path link = dest.resolve("link");
         try {
-            Files.createSymbolicLink(link, Path.of("old"));
+            Files.createSymbolicLink(link, Paths.get("old"));
         } catch (IOException | UnsupportedOperationException e) {
             assumeTrue(false, "Symbolic links unavailable: " + e);
         }
@@ -255,10 +258,10 @@ class SymlinkFailureModeTest {
         } else {
             extractor.extract();
         }
-        assertThat(Files.readSymbolicLink(link)).isEqualTo(Path.of("old"));
+        assertThat(Files.readSymbolicLink(link)).isEqualTo(Paths.get("old"));
         assertThat(read("old")).isEqualTo("old contents");
         assertThat(read("new")).isEqualTo("new contents");
-        try (var children = Files.list(dest)) {
+        try (Stream<Path> children = Files.list(dest)) {
             assertThat(children.map(path -> path.getFileName().toString()))
                     .containsExactlyInAnyOrder("old", "new", "link");
         }
