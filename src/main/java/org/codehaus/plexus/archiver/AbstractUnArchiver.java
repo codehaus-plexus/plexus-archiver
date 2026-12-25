@@ -27,11 +27,13 @@ import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Deque;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -83,11 +85,19 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
 
     /**
      * A directory whose real path can be reused during the current extraction.
-     *
-     * @param fileKey the filesystem identity checked on each cache lookup
-     * @param path the real path observed for that identity
      */
-    private record ResolvedDirectory(Object fileKey, Path path) {}
+    private static final class ResolvedDirectory {
+        /** The filesystem identity checked on each cache lookup. */
+        private final Object fileKey;
+
+        /** The real path observed for that identity. */
+        private final Path path;
+
+        ResolvedDirectory(Object fileKey, Path path) {
+            this.fileKey = fileKey;
+            this.path = path;
+        }
+    }
 
     private FileSelector[] fileSelectors;
 
@@ -432,11 +442,11 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         Path entry;
         try {
             // Preserve the previous resolver's portable absolute names and platform-native relative names.
-            Path portable = Path.of(name.replace('/', File.separatorChar).replace('\\', File.separatorChar));
+            Path portable = Paths.get(name.replace('/', File.separatorChar).replace('\\', File.separatorChar));
             if (portable.isAbsolute()) {
                 return portable;
             }
-            entry = Path.of(name);
+            entry = Paths.get(name);
         } catch (InvalidPathException e) {
             throw new ArchiverException("Invalid archive entry name (" + name + ")", e);
         }
@@ -611,15 +621,15 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             return candidate.toRealPath();
         }
         ResolvedDirectory cached = resolvedDirectories.get(candidate);
-        if (cached != null && key.equals(cached.fileKey())) {
-            return cached.path();
+        if (cached != null && key.equals(cached.fileKey)) {
+            return cached.path;
         }
         Path resolved = candidate.toRealPath();
         // Only retain spellings that already match the resolved path; aliases still need fresh resolution.
         if (candidate.equals(resolved)) {
             resolvedDirectories.put(candidate, new ResolvedDirectory(key, resolved));
             if (resolvedDirectories.size() > 1024) {
-                var oldest = resolvedDirectories.keySet().iterator();
+                Iterator<Path> oldest = resolvedDirectories.keySet().iterator();
                 oldest.next();
                 oldest.remove();
             }
