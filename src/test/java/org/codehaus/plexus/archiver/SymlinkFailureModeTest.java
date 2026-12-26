@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.Normalizer;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
@@ -33,6 +34,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -130,6 +133,22 @@ class SymlinkFailureModeTest {
         refusingTar(tar("file.txt", "content", "link", "->file.txt")).extract();
 
         assertCopied("link", "content");
+    }
+
+    /** The check that a target contains its link must not depend on the Unicode form of the path. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Normalizer.Form.class,
+            names = {"NFC", "NFD"})
+    void skipsLinkToItsOwnDirectoryBelowAccentedDirectory(Normalizer.Form form) throws Exception {
+        TarUnArchiver unArchiver = refusingTar(tar("a/file.txt", "content", "a/self", "->."));
+        dest = Files.createDirectories(temp.resolve(Normalizer.normalize("\u00dcbung", form)));
+        unArchiver.setDestDirectory(dest.toFile());
+
+        unArchiver.extract();
+
+        assertThat(dest.resolve("a/self")).doesNotExist();
+        assertThat(read("a/file.txt")).isEqualTo("content");
     }
 
     @Test
