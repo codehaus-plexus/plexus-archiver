@@ -44,7 +44,6 @@ import org.codehaus.plexus.archiver.jar.JarUnArchiver;
 import org.codehaus.plexus.archiver.tar.TarUnArchiver;
 import org.codehaus.plexus.archiver.zip.ZipUnArchiver;
 import org.codehaus.plexus.components.io.filemappers.FileMapper;
-import org.codehaus.plexus.util.Os;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -288,7 +287,7 @@ class ExtractionPathTest {
     void handlesQuestionMarkInArchiveEntryName(Format format) throws Exception {
         Path root = Files.createDirectory(temp.resolve("root"));
         String name = "dir/what?.txt";
-        if (Os.isFamily(Os.FAMILY_WINDOWS)) {
+        if (OS.WINDOWS.isCurrentOs()) {
             ArchiverException failure = assertThrows(
                     ArchiverException.class, () -> extractMember(format, root, name, Kind.FILE, "content"));
             assertTrue(failure.getMessage().contains(name), failure::getMessage);
@@ -387,7 +386,7 @@ class ExtractionPathTest {
     @ParameterizedTest
     @MethodSource("windowsRootedMappings")
     void preservesWindowsRootedMappings(Format format, String spelling, boolean contained) throws Exception {
-        assumeTrue(Os.isFamily(Os.FAMILY_WINDOWS), "Requires Windows path syntax");
+        assumeTrue(OS.WINDOWS.isCurrentOs(), "Requires Windows path syntax");
         Path root = Files.createDirectory(temp.resolve("root")).toAbsolutePath();
         Path outside = Files.createDirectory(temp.resolve("outside")).toAbsolutePath();
         Path expected = (contained ? root : outside).resolve("file.txt");
@@ -549,7 +548,7 @@ class ExtractionPathTest {
     @ParameterizedTest
     @CsvSource({"TAR, false", "ZIP, false", "TAR, true", "ZIP, true"})
     void extractsAssetsWithAndWithoutDirectoryEntry(Format format, boolean useJunction) throws Exception {
-        assumeTrue(!useJunction || Os.isFamily(Os.FAMILY_WINDOWS), "Requires Windows for the junction case");
+        assumeTrue(!useJunction || OS.WINDOWS.isCurrentOs(), "Requires Windows for the junction case");
         Path root = Files.createDirectory(temp.resolve("root"));
         Path target = Files.createDirectory(root.resolve(useJunction ? "target" : "assets"));
         Path assets = useJunction ? assetsJunction(root, target) : target;

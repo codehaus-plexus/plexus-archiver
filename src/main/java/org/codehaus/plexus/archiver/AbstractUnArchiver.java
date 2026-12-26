@@ -46,8 +46,6 @@ import org.codehaus.plexus.components.io.attributes.SymlinkUtils;
 import org.codehaus.plexus.components.io.filemappers.FileMapper;
 import org.codehaus.plexus.components.io.fileselectors.FileSelector;
 import org.codehaus.plexus.components.io.resources.PlexusIoResource;
-import org.codehaus.plexus.util.Os;
-import org.codehaus.plexus.util.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -60,7 +58,7 @@ import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
  */
 public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled {
     /** Whether to apply Windows-specific path and reparse point handling. */
-    private static final boolean IS_WINDOWS = Os.isFamily(Os.FAMILY_WINDOWS);
+    private static final boolean IS_WINDOWS = File.separatorChar == '\\';
 
     private final Logger logger = LoggerFactory.getLogger(getClass());
 
@@ -358,7 +356,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             }
         }
 
-        final boolean symlink = !StringUtils.isEmpty(symlinkDestination);
+        final boolean symlink = symlinkDestination != null && !symlinkDestination.isEmpty();
         PathUse use = isDirectory && !symlink ? PathUse.DIRECTORY_ENTRY : PathUse.OTHER_ENTRY;
         final Path destination = resolveExtractionPath(dir, entryName, use);
         if (!symlink && Files.isSymbolicLink(destination)) {
