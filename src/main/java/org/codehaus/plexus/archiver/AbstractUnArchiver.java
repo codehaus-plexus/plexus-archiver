@@ -28,7 +28,9 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
@@ -350,6 +352,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             String symlinkDestination,
             final FileMapper[] fileMappers)
             throws IOException, ArchiverException {
+        String archiveName = entryName;
         if (fileMappers != null) {
             for (final FileMapper fileMapper : fileMappers) {
                 entryName = fileMapper.getMappedFileName(entryName);
@@ -358,8 +361,9 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
 
         final boolean symlink = symlinkDestination != null && !symlinkDestination.isEmpty();
         PathUse use = isDirectory && !symlink ? PathUse.DIRECTORY_ENTRY : PathUse.OTHER_ENTRY;
-        final Path destination = resolveExtractionPath(dir, entryName, use);
-        if (!symlink && Files.isSymbolicLink(destination)) {
+        final Path destination = resolveExtractionPath(dir, entryName, use, archiveName);
+        boolean finalSymlink = Files.isSymbolicLink(destination);
+        if (finalSymlink && !symlink && (isDirectory || !isOverwrite())) {
             throw new ArchiverException("Entry is outside of the target directory (" + entryName + ")");
         }
         final File targetFileName = destination.toFile();
@@ -370,24 +374,38 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             }
 
             // create intermediary directories - sometimes zip don't add them
-            final File dirF = targetFileName.getParentFile();
-            if (dirF != null) {
-                dirF.mkdirs();
+            if (destination.getParent() != null) {
+                Files.createDirectories(destination.getParent());
+            }
+
+            if (isDirectory && !symlink) {
+                Files.createDirectories(destination);
+            } else if (!writeFileOrSymlink(
+                    dir,
+                    destination,
+                    compressedInputStream,
+                    symlinkDestination,
+                    entryName,
+                    finalSymlink && isOverwrite())) {
+                return;
             }
 
             if (symlink) {
-                if (!createSymlinkEntry(resolveExtractionRoot(dir), targetFileName, symlinkDestination, entryName)) {
-                    return;
+                // A link can point outside the extraction root. Never change its target's metadata.
+                if (Files.isSymbolicLink(destination)) {
+                    try {
+                        BasicFileAttributeView attributes = Files.getFileAttributeView(
+                                destination, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+                        attributes.setTimes(FileTime.fromMillis(entryDate.getTime()), null, null);
+                    } catch (IOException | UnsupportedOperationException ignored) {
+                        // Link timestamps are best effort, like File.setLastModified for ordinary entries.
+                    }
                 }
-            } else if (isDirectory) {
-                targetFileName.mkdirs();
             } else {
-                Files.copy(compressedInputStream, targetFileName.toPath(), REPLACE_EXISTING);
+                targetFileName.setLastModified(entryDate.getTime());
             }
 
-            targetFileName.setLastModified(entryDate.getTime());
-
-            if (!isIgnorePermissions() && mode != null && !isDirectory) {
+            if (!symlink && !isIgnorePermissions() && mode != null && !isDirectory) {
                 ArchiveEntryUtils.chmod(targetFileName, mode);
             }
         } catch (final FileNotFoundException ex) {
@@ -406,25 +424,91 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
     }
 
     /**
-     * Resolves the mapped entry name and checks containment of its canonical destination.
+     * Resolves an entry's parents and checks containment, leaving a final symlink for entry-type validation.
      * @param directory the trusted extraction root
      * @param name the mapped destination name
-     * @return the contained destination, using the existing canonical-file semantics for a final symbolic link
+     * @return a contained physical path without following its final symbolic link
      * @throws IOException if an existing component cannot be resolved
-     * @throws ArchiverException if the name is invalid, the destination is outside the root, or it ends at a
-     * redirected Windows reparse point
+     * @throws ArchiverException if the name is invalid, the destination is outside the root, the reader rejects
+     *         an intermediate symbolic link, or the destination ends at a redirected Windows reparse point
      */
     protected final Path resolveExtractionPath(File directory, String name) throws IOException {
-        return resolveExtractionPath(directory, name, PathUse.OTHER_ENTRY);
+        return resolveExtractionPath(directory, name, PathUse.OTHER_ENTRY, name);
+    }
+
+    /**
+     * Allows an archive reader to reject intermediate symbolic links in selected entry destinations.
+     *
+     * @return whether mapped entry paths are subject to strict traversal checks
+     */
+    protected boolean rejectIntermediateSymlinks() {
+        return false;
+    }
+
+    /** Tracks which components of a single mapped entry are subject to strict traversal. */
+    private static final class TraversalCheck {
+        private final Path root;
+        private final String archiveName;
+        private final String mappedName;
+        private int suffixLength;
+        private boolean reachedRoot;
+        private Path ancestorAlias;
+
+        /** The suffix starts after any trusted spelling of the configured extraction directory. */
+        private TraversalCheck(Path root, String archiveName, String mappedName, int suffixLength) {
+            this.root = root;
+            this.archiveName = archiveName;
+            this.mappedName = mappedName;
+            this.suffixLength = suffixLength;
+        }
+
+        /**
+         * When the walk resumes the entry suffix, verify where its ancestor alias landed.
+         * The remaining component count includes the next name to visit.
+         */
+        private void visitDirectory(Path directory, int remaining) {
+            if (remaining > suffixLength) {
+                return;
+            }
+            if (ancestorAlias != null) {
+                if (directory.equals(root) || !root.startsWith(directory)) {
+                    throw rejected(ancestorAlias);
+                }
+                ancestorAlias = null;
+            }
+            // A later ".." cannot make ancestor aliases trusted again.
+            reachedRoot |= directory.equals(root);
+        }
+
+        /**
+         * Reject an entry's intermediate link, allowing aliases of strict ancestors on the way to the root.
+         * The remaining component count excludes the link and its as-yet unexpanded target.
+         */
+        private void followLink(Path link, int remaining) {
+            if (remaining < suffixLength) {
+                if (reachedRoot) {
+                    throw rejected(link);
+                }
+                // Resolve the target in the same walk. Resume checking when only the original suffix remains.
+                ancestorAlias = link;
+                suffixLength = remaining;
+            }
+        }
+
+        /** Reports the intermediate link along with both spellings of the entry. */
+        private ArchiverException rejected(Path link) {
+            return new ArchiverException("Cannot extract entry '" + archiveName + "': destination '" + mappedName
+                    + "' traverses symbolic link '" + link + "'");
+        }
     }
 
     /** Determines how to handle a symbolic link or Windows reparse point at the final component. */
     private enum PathUse {
         /** Follow the configured extraction root to its physical location. */
         ROOT,
-        /** Allow a junction to an existing directory. */
+        /** Preserve a final symbolic link for validation and allow a junction to an existing directory. */
         DIRECTORY_ENTRY,
-        /** Reject a redirected Windows reparse point. */
+        /** Preserve a final symbolic link for validation and reject a redirected Windows reparse point. */
         OTHER_ENTRY
     }
 
@@ -462,21 +546,59 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
      * @param directory the configured extraction root
      * @param name the mapped entry name
      * @param use how to handle the entry's final component
+     * @param archiveName the original archive member name for traversal diagnostics
      * @return the resolved destination inside or equal to the extraction root
      * @throws IOException if the root or an existing component cannot be resolved
-     * @throws ArchiverException if the name is invalid, the destination is outside the root, or the entry
-     *         would replace a redirected Windows reparse point
+     * @throws ArchiverException if the name is invalid, the destination is outside the root, the reader rejects
+     *         an intermediate symbolic link, or the entry would replace a redirected Windows reparse point
      */
-    private Path resolveExtractionPath(File directory, String name, PathUse use) throws IOException {
+    private Path resolveExtractionPath(File directory, String name, PathUse use, String archiveName)
+            throws IOException {
         Path root = resolveExtractionRoot(directory);
         Path entry = mappedEntryPath(name);
         // Only rootless entries can start at the resolved root. Windows rooted paths can be non-absolute.
-        Path destination =
-                entry.getRoot() == null ? resolvePath(root, entry, use) : resolvePath(root.resolve(entry), use);
+        boolean rooted = entry.getRoot() != null;
+        Path path = rooted ? root.resolve(entry) : entry;
+        TraversalCheck check = null;
+        if (rejectIntermediateSymlinks()) {
+            int prefix =
+                    rooted ? trustedRootPrefixLength(path, directory.toPath().toAbsolutePath()) : 0;
+            check = new TraversalCheck(root, archiveName, name, path.getNameCount() - prefix);
+        }
+        Path destination = resolvePath(rooted ? path.getRoot() : root, path, use, check);
         if (!destination.startsWith(root)) {
             throw new ArchiverException("Entry is outside of the target directory (" + name + ")");
         }
         return destination;
+    }
+
+    /**
+     * Matches an absolute configured root while ignoring harmless dot components in either spelling.
+     * Parent components are compared literally so symlinks preceding {@code ..} retain their meaning.
+     *
+     * @param path the absolute mapped path whose suffix must remain unchanged
+     * @param root the absolute configured destination before filesystem resolution
+     * @return the number of components covered by the configured root, or zero when the prefix does not match
+     */
+    private static int trustedRootPrefixLength(Path path, Path root) {
+        if (!root.getRoot().equals(path.getRoot())) {
+            return 0;
+        }
+        int next = 0;
+        for (Path component : root) {
+            if (component.toString().equals(".")) {
+                continue;
+            }
+            // Skip dots only while matching the trusted prefix; preserve every component of the remaining suffix.
+            while (next < path.getNameCount() && path.getName(next).toString().equals(".")) {
+                next++;
+            }
+            if (next == path.getNameCount() || !component.equals(path.getName(next))) {
+                return 0;
+            }
+            next++;
+        }
+        return next;
     }
 
     /**
@@ -491,7 +613,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
      */
     private Path resolvePath(Path path, PathUse use) throws IOException {
         Path absolute = path.toAbsolutePath();
-        return resolvePath(absolute.getRoot(), absolute, use);
+        return resolvePath(absolute.getRoot(), absolute, use, null);
     }
 
     /**
@@ -502,12 +624,14 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
      * @param current the physical starting directory or filesystem root
      * @param path the path whose name components remain to be resolved
      * @param use how to handle the final component
+     * @param check the strict traversal check for this entry, or {@code null} to follow intermediate links
      * @return the resolved absolute path, including any missing suffix
      * @throws IOException if a parent is not a directory, the link expansion limit is exceeded,
      *         or an existing component cannot be resolved
-     * @throws ArchiverException if the entry would replace a redirected Windows reparse point
+     * @throws ArchiverException if the reader rejects an intermediate symbolic link or the entry would
+     *         replace a redirected Windows reparse point
      */
-    private Path resolvePath(Path current, Path path, PathUse use) throws IOException {
+    private Path resolvePath(Path current, Path path, PathUse use, TraversalCheck check) throws IOException {
         Path prefix = use == PathUse.ROOT ? path : path.getParent();
         if (prefix != null) {
             Path directory = current.resolve(prefix);
@@ -523,6 +647,9 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         path.forEach(remaining::addLast);
         int links = 0;
         while (!remaining.isEmpty()) {
+            if (check != null) {
+                check.visitDirectory(current, remaining.size());
+            }
             Path name = remaining.removeFirst();
             if (name.toString().isEmpty() || name.toString().equals(".")) {
                 continue;
@@ -543,13 +670,10 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             }
             if (attributes.isSymbolicLink()) {
                 if (remaining.isEmpty() && use != PathUse.ROOT) {
-                    // Keep the existing canonical-file treatment of a final link, including a dangling link.
-                    Path canonical = candidate.toFile().getCanonicalFile().toPath();
-                    // Spell its parent like the root: on macOS the canonical file can use another Unicode form.
-                    Path parent = canonical.getParent();
-                    return parent == null
-                            ? canonical
-                            : resolvePath(parent, PathUse.ROOT).resolve(canonical.getFileName());
+                    return candidate;
+                }
+                if (check != null) {
+                    check.followLink(candidate, remaining.size());
                 }
                 if (++links > 64) {
                     throw new FileSystemLoopException(path.toString());
@@ -655,18 +779,69 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
     }
 
     /**
-     * @return {@code true} if the link exists on disk, {@code false} if it was skipped or deferred
+     * Writes a file or symbolic link. When replacing a final symlink, finish the new entry beside it before
+     * moving it into place. A sibling also gives a relative link target the same parent during creation.
+     *
+     * @param directory the configured extraction root
+     * @param destination the resolved output path
+     * @param contents the regular file contents
+     * @param target the archived target, or null or empty for a regular file
+     * @param entryName the mapped name for diagnostics
+     * @param replaceLink whether the existing final symlink is to be replaced
+     * @return whether the entry was written
+     * @throws IOException if writing or installing the entry fails
      */
-    private boolean createSymlinkEntry(Path root, File link, String target, String entryName) throws IOException {
+    private boolean writeFileOrSymlink(
+            File directory,
+            Path destination,
+            InputStream contents,
+            String target,
+            String entryName,
+            boolean replaceLink)
+            throws IOException {
+        Path output = replaceLink ? Files.createTempFile(destination.getParent(), ".plexus-", ".tmp") : destination;
         try {
-            createSymbolicLink(link, new File(target));
+            if (target == null || target.isEmpty()) {
+                Files.copy(contents, output, REPLACE_EXISTING);
+            } else {
+                if (replaceLink) {
+                    Files.delete(output);
+                }
+                if (!createSymlinkEntry(resolveExtractionRoot(directory), output, destination, target, entryName)) {
+                    return false;
+                }
+            }
+            if (replaceLink) {
+                Files.move(output, destination, REPLACE_EXISTING);
+            }
+            return true;
+        } finally {
+            if (replaceLink) {
+                Files.deleteIfExists(output);
+            }
+        }
+    }
+
+    /**
+     * @param root the physical extraction root
+     * @param output the path at which to create the link
+     * @param destination the final path for a deferred copy
+     * @param target the archived link target
+     * @param entryName the mapped name for diagnostics
+     * @return {@code true} if the link exists on disk, {@code false} if it was skipped or deferred
+     * @throws IOException if the failure mode requires extraction to fail
+     */
+    private boolean createSymlinkEntry(Path root, Path output, Path destination, String target, String entryName)
+            throws IOException {
+        try {
+            createSymbolicLink(output.toFile(), new File(target));
             return true;
         } catch (IOException | UnsupportedOperationException e) {
             if (symlinkFailureMode == SymlinkFailureMode.FAIL) {
                 if (e instanceof IOException) {
                     throw (IOException) e;
                 }
-                throw new IOException("Cannot create symbolic link " + link, e);
+                throw new IOException("Cannot create symbolic link " + destination, e);
             }
             boolean copy = symlinkFailureMode == SymlinkFailureMode.COPY_TARGET && deferredSymlinks != null;
             getLogger()
@@ -678,7 +853,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
                             e.getMessage(),
                             copy ? "the link target will be copied instead" : "the entry is skipped");
             if (copy) {
-                deferredSymlinks.add(root, link, target, entryName);
+                deferredSymlinks.add(root, destination.toFile(), target, entryName);
             }
             return false;
         }

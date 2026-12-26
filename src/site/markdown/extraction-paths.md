@@ -17,9 +17,10 @@ paths.
 ## Archive formats and compatibility
 
 TAR, including its compressed variants, and ZIP-based formats such as JAR,
-WAR, and EAR use the shared entry extractor.
+WAR, and EAR use the shared entry extractor. The following behavior applies
+with either setting of the TAR traversal option:
 
-- Intermediate symbolic links are followed before
+- When traversal is allowed, intermediate symbolic links are followed before
   subsequent parent components are processed. Containment is checked even
   when the destination leaf does not exist. The overwrite check and the write
   both use the resolved destination.
@@ -33,8 +34,65 @@ WAR, and EAR use the shared entry extractor.
   the archive omits the directory entry. A regular-file or symbolic-link entry
   named `assets` cannot replace the junction. The same containment check
   applies to the directory entry and to entries beneath it.
+- With overwrite enabled (the default), a regular-file or symbolic-link entry
+  replaces an existing final symbolic link, including a dangling link. For
+  example, if `assets/logo.png` is a symlink, the archive entry becomes the
+  new `assets/logo.png` and the former target is untouched. With overwrite
+  disabled, a regular-file entry encountering a final symlink fails and a
+  symbolic-link entry keeps the existing link. A directory entry rejects a
+  final symlink with either setting. A directory entry selected for writing
+  over an existing regular file also fails.
+- Symbolic links are created using the target stored in the archive. The
+  extractor skips permission changes for link entries and attempts to set the
+  modification time on the link itself. Link timestamps are best effort and
+  depend on filesystem support. The target's permissions and timestamps are
+  preserved.
 
 Standalone GZIP, BZIP2, Snappy, XZ, and Zstandard extractors use the shared
 destination validation and may report invalid destination paths during
 validation. Each uses a format-specific stream copy to its configured output
 file. The per-entry rules above apply to the archive readers.
+
+## Optional TAR traversal policy
+
+By default, TAR extractors allow intermediate directory symbolic links that
+resolve inside the destination directory. To reject these paths, enable
+`failOnSymlinkTraversal` before extraction:
+
+```java
+TarUnArchiver extractor = new TarUnArchiver(inputArchive);
+extractor.setDestDirectory(outputDirectory);
+extractor.setFailOnSymlinkTraversal(true);
+extractor.extract();
+```
+
+The setting defaults to `false` and is inherited by compressed TAR extractors.
+It is a TAR-specific API; the `UnArchiver` interface and provider configuration
+interfaces do not expose it. Assembly's `archiverConfig` configures archivers,
+rather than extractors.
+
+With either setting, subclass extraction hooks receive the original entry name
+and mapper array. The shared extractor applies each mapper once, in order,
+then resolves the mapped name. If the filesystem cannot represent that name,
+extraction throws an `ArchiverException` with the name and the underlying
+`InvalidPathException`.
+
+When enabled, the extractor checks selected, mapped output paths before
+overwrite decisions or filesystem changes. It rejects intermediate symbolic
+links, including existing links and links created by earlier archive entries.
+An intermediate symbolic link appears before the path's last component.
+Ordinary symbolic-link entries are still allowed. Excluded entries are skipped.
+
+The configured destination directory is trusted even when its path contains
+symbolic links or a symbolic link followed by `..`. Absolute mapped paths can
+reach the root through an ancestor alias, such as `/var` referring to
+`/private/var` on macOS. A separate alias pointing directly at the destination
+root is accepted only in the configured root spelling. Once a path reaches the
+root, further intermediate symbolic links are checked even if followed by `..`.
+Harmless dot components in either root spelling do not bypass these checks.
+
+An offending entry immediately throws `ArchiverException`, identifying the
+archive entry, mapped destination, and symbolic link. Earlier output files can
+remain in the destination directory. Physical containment is checked with
+either setting; the policy does not require a preliminary archive scan or
+temporary storage of archive payloads.
