@@ -16,9 +16,11 @@
 package org.codehaus.plexus.archiver;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystemLoopException;
 import java.nio.file.Files;
@@ -47,6 +49,7 @@ import org.codehaus.plexus.archiver.zip.ZipUnArchiver;
 import org.codehaus.plexus.components.io.filemappers.FileMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
@@ -165,6 +168,10 @@ class ExtractionPathTest {
      * @throws IOException if the archive fixture cannot be created or written
      */
     private void extract(Format format, Path root, String name, Kind kind, String value) throws IOException {
+        extract(format, root.toFile(), name, kind, value);
+    }
+
+    private void extract(Format format, File root, String name, Kind kind, String value) throws IOException {
         String member = kind == Kind.DIRECTORY ? "member/" : "member";
         extractMember(format, root, member, kind, value, ignored -> name);
     }
@@ -181,6 +188,11 @@ class ExtractionPathTest {
      * @throws IOException if the archive fixture cannot be created or written
      */
     private void extractMember(Format format, Path root, String member, Kind kind, String value, FileMapper... mappers)
+            throws IOException {
+        extractMember(format, root.toFile(), member, kind, value, mappers);
+    }
+
+    private void extractMember(Format format, File root, String member, Kind kind, String value, FileMapper... mappers)
             throws IOException {
         byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
         Path archive = Files.createTempFile(temp, "path", ".archive");
@@ -250,7 +262,7 @@ class ExtractionPathTest {
             };
         }
         extractor.setSourceFile(archive.toFile());
-        extractor.setDestDirectory(root.toFile());
+        extractor.setDestDirectory(root);
         extractor.setFileMappers(mappers);
         extractor.extract();
     }
@@ -681,6 +693,52 @@ class ExtractionPathTest {
         assertEquals("content", readString(destination.resolve("file")));
         assertEquals("mapped", readString(destination.resolve("absolute")));
         assertFalse(Files.exists(lexical.resolve("only")));
+    }
+
+    /**
+     * Characters the file name encoding lacks become question marks. No encoding has a lone surrogate, so it
+     * stands in for a letter such as an accented one in a non-UTF-8 locale.
+     *
+     * @param format the extraction entry point to exercise
+     * @throws Exception if the fixture cannot be prepared or inspected
+     */
+    @ParameterizedTest
+    @EnumSource(Format.class)
+    @DisabledOnOs(OS.WINDOWS)
+    void replacesCharactersMissingFromFileNameEncoding(Format format) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root?"));
+        File configured = new File(temp.toFile(), "root\ud800");
+        extract(format, configured, "dir\ud800/file\ud800.txt", Kind.FILE, "content");
+        extract(format, configured, "dir\ud800/file\ud800.txt", Kind.FILE, "again");
+        assertEquals("again", readString(root.resolve("dir?/file?.txt")));
+        ArchiverException failure = assertThrows(
+                ArchiverException.class,
+                () -> extract(format, configured, "\ud800/../../outside\ud800", Kind.FILE, "content"));
+        assertTrue(failure.getMessage().startsWith("Entry is outside"), failure::getMessage);
+        assertFalse(Files.exists(temp.resolve("outside?")));
+    }
+
+    /**
+     * The warning must name the original entry even if the log cannot show its characters.
+     *
+     * @throws Exception if the fixture cannot be prepared or inspected
+     */
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void warnsAboutReplacedCharacters() throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        ByteArrayOutputStream log = new ByteArrayOutputStream();
+        PrintStream err = System.err;
+        System.setErr(new PrintStream(log, true, "UTF-8"));
+        try {
+            extract(Format.TAR, root, "file\ud800.txt", Kind.FILE, "content");
+            extract(Format.TAR, root, "plain.txt", Kind.FILE, "content");
+        } finally {
+            System.setErr(err);
+        }
+        String warnings = log.toString("UTF-8");
+        assertTrue(warnings.contains("Archive entry 'file\\ud800.txt' is written as 'file?.txt'"), warnings);
+        assertFalse(warnings.contains("plain.txt"), warnings);
     }
 
     /**
