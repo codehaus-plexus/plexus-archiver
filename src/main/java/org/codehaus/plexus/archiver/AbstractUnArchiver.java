@@ -20,6 +20,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.nio.file.FileSystemLoopException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -177,6 +178,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         resolvedDirectories = new LinkedHashMap<>(16, 0.75f, true);
         try {
             validate();
+            warnIfReplaced(destDirectory);
             deferredSymlinks = new DeferredSymlinks(getLogger());
             try {
                 execute();
@@ -197,6 +199,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         resolvedDirectories = new LinkedHashMap<>(16, 0.75f, true);
         try {
             validate(path, outputDirectory);
+            warnIfReplaced(outputDirectory);
             deferredSymlinks = new DeferredSymlinks(getLogger());
             try {
                 execute(path, outputDirectory);
@@ -362,6 +365,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         if (!symlink && Files.isSymbolicLink(destination)) {
             throw new ArchiverException("Entry is outside of the target directory (" + entryName + ")");
         }
+        warnIfReplaced("Archive entry", entryName);
         final File targetFileName = destination.toFile();
 
         try {
@@ -402,7 +406,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
      * @throws IOException if an existing component cannot be resolved
      */
     protected final Path resolveExtractionRoot(File directory) throws IOException {
-        return resolvePath(directory.toPath(), PathUse.ROOT);
+        return resolvePath(Paths.get(encodableName(directory.getPath())), PathUse.ROOT);
     }
 
     /**
@@ -429,6 +433,61 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
     }
 
     /**
+     * Replaces characters that the platform's file name encoding lacks with {@code ?}, as {@link File} does when it
+     * accesses the file. {@link Path} rejects them instead, which fails extraction in a non-UTF-8 locale.
+     *
+     * @param name the path or entry name
+     * @return the name itself if it can be a path or is invalid for another reason
+     */
+    private static String encodableName(String name) {
+        try {
+            Paths.get(name);
+            return name;
+        } catch (InvalidPathException e) {
+            String encoding = System.getProperty("sun.jnu.encoding");
+            if (IS_WINDOWS || encoding == null) {
+                return name;
+            }
+            Charset charset = Charset.forName(encoding);
+            return new String(name.getBytes(charset), charset);
+        }
+    }
+
+    /** The destination is missing if the output is a single file, or if a subclass overrides the validation. */
+    private void warnIfReplaced(File destination) {
+        if (destination != null) {
+            warnIfReplaced("Destination", destination.getPath());
+        }
+    }
+
+    private void warnIfReplaced(String kind, String name) {
+        String encodable = encodableName(name);
+        if (!encodable.equals(name)) {
+            getLogger()
+                    .warn(
+                            "{} '{}' is written as '{}': the file name encoding {} lacks some of its characters."
+                                    + " Different names can end up as the same file. Use a UTF-8 locale to keep them.",
+                            kind,
+                            escapeNonAscii(name),
+                            encodable,
+                            System.getProperty("sun.jnu.encoding"));
+        }
+    }
+
+    /** The log often has the same encoding as the file names, and would show the original name with {@code ?} too. */
+    private static String escapeNonAscii(String name) {
+        StringBuilder escaped = new StringBuilder();
+        for (char c : name.toCharArray()) {
+            if (c < 0x20 || c > 0x7e) {
+                escaped.append(String.format("\\u%04x", (int) c));
+            } else {
+                escaped.append(c);
+            }
+        }
+        return escaped.toString();
+    }
+
+    /**
      * Parses a mapped name using either slash for absolute paths and native separators for relative paths.
      * Windows drive-relative names use the working directory of the named drive.
      *
@@ -438,13 +497,14 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
      */
     private static Path mappedEntryPath(String name) {
         Path entry;
+        String encodable = encodableName(name);
         try {
             // Preserve the previous resolver's portable absolute names and platform-native relative names.
-            Path portable = Paths.get(name.replace('/', File.separatorChar).replace('\\', File.separatorChar));
+            Path portable = Paths.get(encodable.replace('/', File.separatorChar).replace('\\', File.separatorChar));
             if (portable.isAbsolute()) {
                 return portable;
             }
-            entry = Paths.get(name);
+            entry = Paths.get(encodable);
         } catch (InvalidPathException e) {
             throw new ArchiverException("Invalid archive entry name (" + name + ")", e);
         }

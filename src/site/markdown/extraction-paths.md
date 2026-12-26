@@ -23,6 +23,10 @@ WAR, and EAR use the shared entry extractor.
   subsequent parent components are processed. Containment is checked even
   when the destination leaf does not exist. The overwrite check and the write
   both use the resolved destination.
+- On Linux, a locale without UTF-8, such as `LC_ALL=C`, cannot represent
+  names such as `café.txt`. The missing characters are written as `?`, with a
+  warning for each entry, so different names can end up as the same file. Use
+  a UTF-8 locale to keep the names.
 - On Windows, a drive-relative mapper result such as `C:out\file` is relative
   to the working directory of that drive. Its resolved destination must still
   be inside the extraction directory.
