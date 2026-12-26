@@ -55,11 +55,11 @@ public final class DeferredSymlinks {
      * @param link where the link would have been created; its parent directory must exist
      * @param target the link target as stored in the archive or resource
      * @param entryName the entry name, for messages
-     * @throws IOException if the parent directory cannot be canonicalized
+     * @throws IOException if the parent directory cannot be resolved
      */
     public void add(Path root, File link, String target, String entryName) throws IOException {
-        // canonicalize the parent, not the link path, which might be an existing link
-        Path linkPath = link.getParentFile().getCanonicalFile().toPath().resolve(link.getName());
+        // resolve the parent, not the link path, which might be an existing link; resolve() compares real paths
+        Path linkPath = link.getParentFile().toPath().toRealPath().resolve(link.getName());
         entries.add(new Entry(root, linkPath, target, entryName));
     }
 

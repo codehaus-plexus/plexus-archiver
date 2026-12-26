@@ -571,7 +571,12 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             if (attributes.isSymbolicLink()) {
                 if (remaining.isEmpty() && use != PathUse.ROOT) {
                     // Keep the existing canonical-file treatment of a final link, including a dangling link.
-                    return candidate.toFile().getCanonicalFile().toPath();
+                    Path canonical = candidate.toFile().getCanonicalFile().toPath();
+                    // Spell its parent like the root: on macOS the canonical file can use another Unicode form.
+                    Path parent = canonical.getParent();
+                    return parent == null
+                            ? canonical
+                            : resolvePath(parent, PathUse.ROOT).resolve(canonical.getFileName());
                 }
                 if (++links > 64) {
                     throw new FileSystemLoopException(path.toString());
