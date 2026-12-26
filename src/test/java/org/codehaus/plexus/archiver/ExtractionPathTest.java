@@ -26,6 +26,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.stream.Stream;
@@ -680,6 +681,27 @@ class ExtractionPathTest {
         assertEquals("content", readString(destination.resolve("file")));
         assertEquals("mapped", readString(destination.resolve("absolute")));
         assertFalse(Files.exists(lexical.resolve("only")));
+    }
+
+    /**
+     * An existing link must stay inside the root whichever Unicode form the directory name is stored in.
+     * On macOS the canonical file and the real path can spell the same directory differently.
+     *
+     * @param form the Unicode form of the directory name
+     * @throws Exception if the fixture cannot be prepared or inspected
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = Normalizer.Form.class,
+            names = {"NFC", "NFD"})
+    void replacesExistingLinkBelowAccentedDirectory(Normalizer.Form form) throws Exception {
+        Path root = Files.createDirectories(
+                temp.resolve(Normalizer.normalize("\u00dcbung", form)).resolve("root"));
+        extract(Format.TAR, root, "file", Kind.FILE, "content");
+        symlink(root.resolve("probe"), Paths.get("file"));
+        extract(Format.TAR, root, "link", Kind.SYMLINK, "file");
+        extract(Format.TAR, root, "link", Kind.SYMLINK, "file");
+        assertEquals("content", readString(root.resolve("link")));
     }
 
     /**
