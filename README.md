@@ -81,6 +81,8 @@ archiver.createArchive();
 
 ## Contributing
 
+[AGENTS.md](AGENTS.md) explains the Java baseline on each branch and how to register and test a new archive format.
+
 See [CONTRIBUTING.md](https://github.com/codehaus-plexus/.github/blob/master/CONTRIBUTING.md). In short: `mvn verify` builds, and run `mvn spotless:apply` before pushing or CI will fail on formatting.
 
 Please report security vulnerabilities privately — see [SECURITY.md](https://github.com/codehaus-plexus/.github/blob/master/SECURITY.md), not a public issue.
