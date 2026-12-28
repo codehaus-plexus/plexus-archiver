@@ -4,7 +4,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
-import java.util.Arrays;
 import java.util.Enumeration;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
@@ -18,7 +17,7 @@ import org.codehaus.plexus.util.IOUtil;
 import org.junit.jupiter.api.Test;
 
 import static org.codehaus.plexus.components.io.resources.ResourceFactory.createResource;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
 /**
  * Test case for {@link TarFile}.
@@ -100,7 +99,7 @@ class TarFileTest extends TestSupport {
             final File teFile = new File("src", te.getName());
             final InputStream teStream = tarFile.getInputStream(te);
             final InputStream fileStream = Files.newInputStream(teFile.toPath());
-            assertTrue(Arrays.equals(IOUtil.toByteArray(teStream), IOUtil.toByteArray(fileStream)));
+            assertArrayEquals(IOUtil.toByteArray(teStream), IOUtil.toByteArray(fileStream));
             teStream.close();
             fileStream.close();
         }
