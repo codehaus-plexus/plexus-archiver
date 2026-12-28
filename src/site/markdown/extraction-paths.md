@@ -50,9 +50,11 @@ with either setting of the TAR traversal option:
   example, if `assets/logo.png` is a symlink, the archive entry becomes the
   new `assets/logo.png` and the former target is untouched. With overwrite
   disabled, a regular-file entry encountering a final symlink fails and a
-  symbolic-link entry keeps the existing link. A directory entry rejects a
-  final symlink with either setting. A directory entry selected for writing
-  over an existing regular file also fails.
+  symbolic-link entry keeps the existing link. A directory entry accepts a
+  final symlink to an existing directory inside the extraction directory,
+  unless the TAR traversal option is enabled, and rejects any other one. The
+  overwrite setting makes no difference. A directory entry selected for
+  writing over an existing regular file also fails.
 - Symbolic links are created using the target stored in the archive. The
   extractor skips permission changes for link entries and attempts to set the
   modification time on the link itself. Link timestamps are best effort and
@@ -84,14 +86,15 @@ rather than extractors.
 
 With either setting, subclass extraction hooks receive the original entry name
 and mapper array. The shared extractor applies each mapper once, in order,
-then resolves the mapped name. If the filesystem cannot represent that name,
-extraction throws an `ArchiverException` with the name and the underlying
-`InvalidPathException`.
+then resolves the mapped name. If that name is not a valid path, for example
+because it contains a NUL character, extraction throws an `ArchiverException`
+with the name and the underlying `InvalidPathException`.
 
 When enabled, the extractor checks selected, mapped output paths before
 overwrite decisions or filesystem changes. It rejects intermediate symbolic
 links, including existing links and links created by earlier archive entries.
-An intermediate symbolic link appears before the path's last component.
+An intermediate symbolic link appears before the path's last component. A
+directory entry whose last component is a symbolic link is rejected as well.
 Ordinary symbolic-link entries are still allowed. Excluded entries are skipped.
 
 The configured destination directory is trusted even when its path contains

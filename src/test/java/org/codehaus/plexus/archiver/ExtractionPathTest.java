@@ -66,6 +66,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.codehaus.plexus.archiver.TestFiles.readString;
 import static org.codehaus.plexus.archiver.TestFiles.writeString;
@@ -843,7 +844,10 @@ class ExtractionPathTest {
         AbstractUnArchiver extractor =
                 prepareMember(format, root, kind == Kind.DIRECTORY ? "entry/" : "entry", kind, value);
         extractor.setOverwrite(overwrite);
-        if (kind == Kind.DIRECTORY || (kind == Kind.FILE && !overwrite)) {
+        if (kind == Kind.DIRECTORY && location.equals("inside")) {
+            extractor.extract();
+            assertEquals(target, Files.readSymbolicLink(link));
+        } else if (kind == Kind.DIRECTORY || (kind == Kind.FILE && !overwrite)) {
             assertThrows(ArchiverException.class, extractor::extract);
             assertEquals(target, Files.readSymbolicLink(link));
         } else {
@@ -864,9 +868,69 @@ class ExtractionPathTest {
         } else {
             assertEquals("original", readString(target));
         }
-        if (!location.equals("missing")) {
+        if (!location.equals("missing") && !(kind == Kind.DIRECTORY && location.equals("inside"))) {
             assertEquals(1500000000000L, Files.getLastModifiedTime(target).toMillis());
         }
+    }
+
+    /**
+     * A directory entry can use an existing link to a directory inside the root, like the entries below it.
+     *
+     * @param format the extraction entry point to exercise
+     * @throws Exception if the fixture cannot be prepared or inspected
+     */
+    @ParameterizedTest
+    @EnumSource(Format.class)
+    void extractsBelowLinkWithDirectoryEntry(Format format) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Path shared = Files.createDirectory(root.resolve("shared"));
+        Path assets = root.resolve("assets");
+        symlink(assets, Paths.get("shared"));
+
+        extract(format, root, "assets/", Kind.DIRECTORY, "");
+        extract(format, root, "assets/logo.png", Kind.FILE, "content");
+
+        assertEquals(Paths.get("shared"), Files.readSymbolicLink(assets));
+        assertEquals("content", readString(shared.resolve("logo.png")));
+    }
+
+    /**
+     * A directory entry can name the extraction directory by its configured path, even if that is a link.
+     *
+     * @param strict whether the extractor rejects links in entry paths
+     * @throws Exception if the fixture cannot be prepared or inspected
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void acceptsDirectoryEntryNamedLikeLinkedRoot(boolean strict) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Path alias = temp.resolve("alias");
+        symlink(alias, root);
+        TarUnArchiver extractor =
+                (TarUnArchiver) prepareMember(Format.TAR, alias, "member/", Kind.DIRECTORY, "", ignored -> alias + "/");
+        extractor.setFailOnSymlinkTraversal(strict);
+
+        extractor.extract();
+
+        assertEquals(root, Files.readSymbolicLink(alias));
+    }
+
+    /**
+     * A strict TAR extractor rejects a directory entry over a link, like the entries below it.
+     *
+     * @throws Exception if the fixture cannot be prepared or inspected
+     */
+    @Test
+    void strictTarRejectsDirectoryEntryOverLink() throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Files.createDirectory(root.resolve("shared"));
+        symlink(root.resolve("assets"), Paths.get("shared"));
+        TarUnArchiver extractor = (TarUnArchiver) prepareMember(Format.TAR, root, "assets/", Kind.DIRECTORY, "");
+        extractor.setFailOnSymlinkTraversal(true);
+
+        ArchiverException failure = assertThrows(ArchiverException.class, extractor::extract);
+
+        assertTrue(failure.getMessage().contains("symbolic link"), failure::getMessage);
     }
 
     /** A replacement link to a relative directory must resolve from the entry's parent, including on Windows. */
