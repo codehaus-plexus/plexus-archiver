@@ -366,7 +366,11 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         PathUse use = isDirectory && !symlink ? PathUse.DIRECTORY_ENTRY : PathUse.OTHER_ENTRY;
         final Path destination = resolveExtractionPath(dir, entryName, use, archiveName);
         boolean finalSymlink = Files.isSymbolicLink(destination);
-        if (finalSymlink && !symlink && (isDirectory || !isOverwrite())) {
+        if (finalSymlink && use == PathUse.DIRECTORY_ENTRY) {
+            throw new ArchiverException("Cannot extract entry '" + archiveName + "': destination '" + entryName
+                    + "' is symbolic link '" + destination + "'");
+        }
+        if (finalSymlink && !symlink && !isOverwrite()) {
             throw new ArchiverException("Entry is outside of the target directory (" + entryName + ")");
         }
         if (use == PathUse.OTHER_ENTRY && destination.equals(resolveExtractionRoot(dir))) {
@@ -513,7 +517,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
     private enum PathUse {
         /** Follow the configured extraction root to its physical location. */
         ROOT,
-        /** Preserve a final symbolic link for validation and allow a junction to an existing directory. */
+        /** Follow a final symbolic link to an existing directory and allow a junction to one. */
         DIRECTORY_ENTRY,
         /** Preserve a final symbolic link for validation and reject a redirected Windows reparse point. */
         OTHER_ENTRY
@@ -623,12 +627,19 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         boolean rooted = entry.getRoot() != null;
         Path path = rooted ? root.resolve(entry) : entry;
         TraversalCheck check = null;
+        boolean followFinalLink = use == PathUse.DIRECTORY_ENTRY;
         if (rejectIntermediateSymlinks()) {
             int prefix =
                     rooted ? trustedRootPrefixLength(path, directory.toPath().toAbsolutePath()) : 0;
             check = new TraversalCheck(root, archiveName, name, path.getNameCount() - prefix);
+            // Only the configured root itself is trusted.
+            followFinalLink &= path.getNameCount() == prefix;
         }
         Path destination = resolvePath(rooted ? path.getRoot() : root, path, use, check);
+        if (followFinalLink && Files.isSymbolicLink(destination) && Files.isDirectory(destination)) {
+            // The entries below the directory follow the link too.
+            destination = resolvePath(destination, PathUse.ROOT);
+        }
         if (!destination.startsWith(root)) {
             throw new ArchiverException("Entry is outside of the target directory (" + name + ")");
         }
