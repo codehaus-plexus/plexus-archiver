@@ -365,6 +365,13 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         if (!symlink && Files.isSymbolicLink(destination)) {
             throw new ArchiverException("Entry is outside of the target directory (" + entryName + ")");
         }
+        // A link entry leaves an existing link to the root alone, any other entry would replace the root.
+        Path root = resolveExtractionRoot(dir);
+        if (use == PathUse.OTHER_ENTRY
+                && destination.equals(root)
+                && !(symlink && Files.isSymbolicLink(root.resolve(mappedEntryPath(entryName))))) {
+            throw new ArchiverException("Entry would replace the target directory (" + entryName + ")");
+        }
         warnIfReplaced("Archive entry", entryName);
         final File targetFileName = destination.toFile();
 
