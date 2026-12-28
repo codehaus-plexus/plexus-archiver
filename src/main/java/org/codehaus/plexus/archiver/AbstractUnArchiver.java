@@ -29,7 +29,9 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
@@ -399,6 +401,10 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             if (!shouldExtractEntry(dir, targetFileName, entryName, entryDate)) {
                 return;
             }
+            if (symlink && Files.isSymbolicLink(resolveExtractionRoot(dir).resolve(mappedEntryPath(entryName)))) {
+                // Keep an existing link. The destination is the file it points to.
+                return;
+            }
 
             // create intermediary directories - sometimes zip don't add them
             final File dirF = targetFileName.getParentFile();
@@ -410,6 +416,9 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
                 if (!createSymlinkEntry(resolveExtractionRoot(dir), targetFileName, symlinkDestination, entryName)) {
                     return;
                 }
+                // Everything below follows the link.
+                setLinkTimestamp(targetFileName.toPath(), entryDate);
+                return;
             } else if (isDirectory) {
                 targetFileName.mkdirs();
             } else {
@@ -423,6 +432,16 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             }
         } catch (final FileNotFoundException ex) {
             getLogger().warn("Unable to expand to file " + targetFileName.getPath());
+        }
+    }
+
+    /** Sets the timestamp of the link itself. Best effort, because Java 8 cannot do this. */
+    private void setLinkTimestamp(Path link, Date date) {
+        try {
+            Files.getFileAttributeView(link, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)
+                    .setTimes(FileTime.fromMillis(date.getTime()), null, null);
+        } catch (IOException e) {
+            getLogger().debug("Cannot set the timestamp of symbolic link {}", link, e);
         }
     }
 

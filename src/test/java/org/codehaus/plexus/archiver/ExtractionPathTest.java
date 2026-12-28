@@ -28,6 +28,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.FileTime;
 import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Date;
@@ -760,6 +761,51 @@ class ExtractionPathTest {
         extract(Format.TAR, root, "link", Kind.SYMLINK, "file");
         extract(Format.TAR, root, "link", Kind.SYMLINK, "file");
         assertEquals("content", readString(root.resolve("link")));
+    }
+
+    /**
+     * Verifies that a link entry's timestamp is not applied to the file the link points to.
+     *
+     * @param format the extraction entry point to exercise
+     * @throws Exception if the fixture or extraction fails
+     */
+    @ParameterizedTest
+    @EnumSource(Format.class)
+    void keepsTimestampOfLinkTarget(Format format) throws Exception {
+        Path target = Files.createFile(temp.resolve("target.txt"));
+        FileTime original = FileTime.fromMillis(1500000000000L);
+        Files.setLastModifiedTime(target, original);
+        Path root = Files.createDirectory(temp.resolve("root"));
+        // Skips the test where links are unavailable.
+        symlink(temp.resolve("probe"), target);
+
+        extract(format, root, "link", Kind.SYMLINK, "../target.txt");
+
+        assertTrue(Files.isSymbolicLink(root.resolve("link")));
+        assertEquals(original, Files.getLastModifiedTime(target));
+    }
+
+    /**
+     * Verifies that extracting over an existing link leaves the link and the file it points to alone.
+     *
+     * @param format the extraction entry point to exercise
+     * @throws Exception if the fixture or extraction fails
+     */
+    @ParameterizedTest
+    @EnumSource(Format.class)
+    void keepsLinkTargetWhenExtractedAgain(Format format) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Path target = Files.createFile(root.resolve("target.txt"));
+        FileTime original = FileTime.fromMillis(ENTRY_TIME_MILLIS - 100000000L);
+        Files.setLastModifiedTime(target, original);
+        boolean executable = Files.isExecutable(target);
+        symlink(root.resolve("link"), Paths.get("target.txt"));
+
+        extract(format, root, "link", Kind.SYMLINK, "target.txt");
+
+        assertTrue(Files.isSymbolicLink(root.resolve("link")));
+        assertEquals(original, Files.getLastModifiedTime(target));
+        assertEquals(executable, Files.isExecutable(target));
     }
 
     /**
