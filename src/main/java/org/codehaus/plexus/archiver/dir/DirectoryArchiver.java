@@ -21,7 +21,9 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -120,6 +122,8 @@ public class DirectoryArchiver extends AbstractArchiver {
 
         getLogger().info("Copying files to {}", destDirectory.getAbsolutePath());
 
+        // left over if an earlier run failed
+        directoryChmods.clear();
         DeferredSymlinks deferredSymlinks = new DeferredSymlinks(getLogger());
         try {
             final Path root = destDirectory.getCanonicalFile().toPath();
@@ -136,7 +140,7 @@ public class DirectoryArchiver extends AbstractArchiver {
                 if (resource instanceof SymlinkDestinationSupplier) {
                     String dest = ((SymlinkDestinationSupplier) resource).getSymlinkDestination();
                     File target = new File(dest);
-                    File symlink = new File(fileName);
+                    File symlink = resolveInsideDestination(root, new File(fileName), f.getName(), false);
                     makeParentDirectories(symlink);
                     try {
                         createSymbolicLink(symlink, target);
@@ -161,7 +165,8 @@ public class DirectoryArchiver extends AbstractArchiver {
                         }
                     }
                 } else {
-                    copyFile(f, fileName);
+                    File file = resolveInsideDestination(root, new File(fileName), f.getName(), resource.isDirectory());
+                    copyFile(f, file.getPath());
                 }
             }
 
@@ -186,6 +191,61 @@ public class DirectoryArchiver extends AbstractArchiver {
         } catch (final IOException ioe) {
             final String message = "Problem copying files : " + ioe.getMessage();
             throw new ArchiverException(message, ioe);
+        }
+    }
+
+    /**
+     * Resolves the output file of an entry and checks that it stays inside the destination directory. Write to the
+     * returned file only: {@link File#mkdirs()} can resolve the original path differently. A link is followed before a
+     * subsequent {@code ..}, as the file system does. The last component of a file or link entry is not followed,
+     * because a file replaces a link there and a link entry leaves it alone.
+     *
+     * @param root the canonical destination directory, which might not exist yet
+     * @param file the output file, whose path starts with the root
+     * @param name the entry name, for messages
+     * @param directory whether the entry is a directory, whose attributes are set through a link
+     * @return the file to write to, without {@code ..} and links in its parent directories
+     * @throws ArchiverException if the entry is outside the destination directory, or is a file or link that would
+     *         replace it
+     * @throws IOException if a link cannot be resolved
+     */
+    private static File resolveInsideDestination(Path root, File file, String name, boolean directory)
+            throws IOException {
+        // Use the path that is written to: on Windows, the name alone can parse as a network share.
+        Path path = file.toPath();
+        Path current = root;
+        for (int i = root.getNameCount(); i < path.getNameCount(); i++) {
+            String part = path.getName(i).toString();
+            if (part.equals("..")) {
+                if (current.getParent() != null) {
+                    current = current.getParent();
+                }
+            } else if (!part.equals(".")) {
+                current = current.resolve(part);
+                if ((directory || i < path.getNameCount() - 1) && isLink(current)) {
+                    current = current.toRealPath();
+                }
+            }
+        }
+        // On macOS the real path of a link can use another Unicode form than the canonical root.
+        if (!current.startsWith(root) && !(Files.exists(root) && current.startsWith(root.toRealPath()))) {
+            throw new ArchiverException("Entry is outside of the target directory (" + name + ")");
+        }
+        if (!directory && current.equals(root)) {
+            throw new ArchiverException("Entry would replace the target directory (" + name + ")");
+        }
+        return current.toFile();
+    }
+
+    /** Whether the path is a symbolic link or a Windows junction, which Java reports as "other". */
+    private static boolean isLink(Path path) {
+        try {
+            BasicFileAttributes attributes =
+                    Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return attributes.isSymbolicLink() || attributes.isOther();
+        } catch (IOException e) {
+            // Missing, or below a regular file: creating the parent directories reports the latter.
+            return false;
         }
     }
 
@@ -236,9 +296,12 @@ public class DirectoryArchiver extends AbstractArchiver {
                 throw new ArchiverException("Unable to create directory or parent directory of " + outFile);
             }
 
+            final Path root = getDestFile().getCanonicalFile().toPath();
             directoryChmods.add(() -> {
                 try {
-                    setFileModes(entry, outFile, inLastModified);
+                    // a link created since then can redirect the path
+                    File directory = resolveInsideDestination(root, outFile, entry.getName(), true);
+                    setFileModes(entry, directory, inLastModified);
                 } catch (IOException e) {
                     throw new ArchiverException("Failed setting file attributes", e);
                 }
