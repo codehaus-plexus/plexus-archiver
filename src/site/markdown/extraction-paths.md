@@ -14,6 +14,13 @@ following symbolic links. The cache lasts for one extraction. Resolution
 stops after 64 symbolic-link expansions, rejecting cyclic or excessively long
 paths.
 
+The directory archiver (`dir`) also keeps the entries it copies inside its
+destination directory. It fails with an `ArchiverException` if an entry's name
+or an existing link in its path leads outside, or if a directory entry is itself
+such a link. A file or link entry that names the destination directory itself,
+such as `.`, also fails. A link entry can still point anywhere, and a leading
+slash in an entry name is ignored.
+
 ## Archive formats and compatibility
 
 TAR, including its compressed variants, and ZIP-based formats such as JAR,
