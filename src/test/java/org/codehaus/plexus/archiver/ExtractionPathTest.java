@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystemLoopException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -813,5 +814,87 @@ class ExtractionPathTest {
 
     private static Path writeString(Path file, String content) throws IOException {
         return Files.write(file, content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Verifies that a file entry named like the extraction root does not replace an empty root with a file.
+     *
+     * @param format the extraction entry point to exercise
+     * @throws Exception if the fixture cannot be created
+     */
+    @ParameterizedTest
+    @EnumSource(Format.class)
+    void rejectsFileEntryNamedLikeTheRoot(Format format) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+
+        assertThrows(ArchiverException.class, () -> extract(format, root, ".", Kind.FILE, "content"));
+
+        assertTrue(Files.isDirectory(root));
+    }
+
+    /**
+     * Verifies that a directory entry named like the extraction root is still accepted.
+     *
+     * @param format the extraction entry point to exercise
+     * @throws Exception if the fixture or extraction fails
+     */
+    @ParameterizedTest
+    @EnumSource(Format.class)
+    void acceptsDirectoryEntryNamedLikeTheRoot(Format format) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+
+        extract(format, root, ".", Kind.DIRECTORY, "");
+
+        assertTrue(Files.isDirectory(root));
+    }
+
+    /**
+     * Verifies that a link entry named like the extraction root is rejected.
+     *
+     * @param format the extraction entry point to exercise
+     * @throws Exception if the fixture or extraction fails
+     */
+    @ParameterizedTest
+    @EnumSource(Format.class)
+    void rejectsLinkEntryNamedLikeTheRoot(Format format) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+
+        assertThrows(ArchiverException.class, () -> extract(format, root, ".", Kind.SYMLINK, "target"));
+
+        assertTrue(Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS));
+    }
+
+    /**
+     * Verifies that a file entry named like a link to the extraction root does not replace an empty root.
+     *
+     * @param format the extraction entry point to exercise
+     * @throws Exception if the fixture cannot be created
+     */
+    @ParameterizedTest
+    @EnumSource(Format.class)
+    void rejectsFileEntryNamedLikeLinkToTheRoot(Format format) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        symlink(temp.resolve("alias"), root);
+
+        assertThrows(ArchiverException.class, () -> extract(format, root, "../alias", Kind.FILE, "content"));
+
+        assertTrue(Files.isDirectory(root));
+    }
+
+    /**
+     * Verifies that a link to the extraction root can be extracted again.
+     *
+     * @param format the extraction entry point to exercise
+     * @throws Exception if the fixture or extraction fails
+     */
+    @ParameterizedTest
+    @EnumSource(Format.class)
+    void acceptsExistingLinkToTheRoot(Format format) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        symlink(root.resolve("self"), Paths.get("."));
+
+        extract(format, root, "self", Kind.SYMLINK, ".");
+
+        assertTrue(Files.isSymbolicLink(root.resolve("self")));
     }
 }
