@@ -680,7 +680,6 @@ public abstract class AbstractZipArchiver extends AbstractArchiver {
                 } else {
                     zipArchiveOutputStream.close();
                 }
-                zipArchiveOutputStream = null;
 
                 // Entries are written here. Keep the original available to revert() until the write succeeds.
                 if (success && renamedFile != null && !renamedFile.delete()) {
@@ -710,6 +709,8 @@ public abstract class AbstractZipArchiver extends AbstractArchiver {
             if (success) {
                 throw new IOException("Execution exception", e.getCause());
             }
+        } finally {
+            zipArchiveOutputStream = null;
         }
     }
 

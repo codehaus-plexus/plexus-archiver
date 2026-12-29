@@ -49,6 +49,7 @@ import java.util.zip.ZipOutputStream;
 
 import org.apache.commons.compress.archivers.zip.ExtraFieldUtils;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.commons.compress.archivers.zip.ZipExtraField;
 import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.commons.io.input.BoundedInputStream;
@@ -113,7 +114,16 @@ class ZipArchiverTest extends BasePlexusArchiverTest {
         original.createArchive();
         byte[] contents = Files.readAllBytes(zipFile.toPath());
 
-        ZipArchiver update = getZipArchiver(zipFile);
+        class TrackingZipArchiver extends ZipArchiver {
+            ZipArchiveOutputStream output;
+
+            @Override
+            protected void finalizeZipOutputStream(ConcurrentJarCreator zOut) {
+                output = zipArchiveOutputStream;
+            }
+        }
+        TrackingZipArchiver update = new TrackingZipArchiver();
+        update.setDestFile(zipFile);
         update.setUpdateMode(true);
         update.doubleFilePass = doubleFilePass;
         Path input = Files.createFile(tempDir.toPath().resolve("new.txt"));
@@ -122,6 +132,10 @@ class ZipArchiverTest extends BasePlexusArchiverTest {
 
         assertThrows(ArchiverException.class, update::createArchive);
         assertArrayEquals(contents, Files.readAllBytes(zipFile.toPath()));
+        assertThrows(IOException.class, () -> {
+            update.output.writePreamble(new byte[] {1});
+            update.output.flush();
+        });
     }
 
     @ParameterizedTest
