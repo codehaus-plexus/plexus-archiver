@@ -88,7 +88,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
     /** Directory spellings are reused only after a fresh NOFOLLOW identity check, within one extraction. */
     private Map<Path, ResolvedDirectory> resolvedDirectories;
 
-    // Non-ASCII names only. On macOS, converting an entry name to a Path can lose its original Unicode spelling.
+    // On macOS, converting an entry name to a Path can lose its original Unicode spelling.
     private Map<Path, String> entrySpellings;
 
     /**
@@ -824,9 +824,11 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
     // Visible for testing
     protected boolean shouldExtractEntry(File targetDirectory, File targetFileName, String entryName, Date entryDate)
             throws IOException {
-        String previous = entrySpellings == null || entryName.chars().allMatch(c -> c < 128)
-                ? null
-                : entrySpellings.put(targetFileName.toPath(), entryName);
+        // Kelvin sign, Greek question mark and Greek varia have ASCII canonical equivalents.
+        String previous =
+                entrySpellings == null || entryName.chars().allMatch(c -> c < 128 && c != 'K' && c != ';' && c != '`')
+                        ? null
+                        : entrySpellings.put(targetFileName.toPath(), entryName);
 
         //     entryname  | entrydate | filename   | filedate | behavior
         // (1) readme.txt | 1970      | -          | -        | always extract if the file does not exist
@@ -855,17 +857,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
                 existingEntrySpelling(requestedPath, targetFileName.toPath()).toString();
         boolean fileOnDiskIsOlderThanEntry = targetFileName.lastModified() < entryDate.getTime();
 
-        // Warn for case (4) and (5) if the file system is case-insensitive
-        if (!requestedName.equals(existingName) && requestedName.equalsIgnoreCase(existingName)) {
-            String casingMessage = String.format(
-                    Locale.ENGLISH,
-                    "Archive entry '%s' and existing file '%s' names differ only by case."
-                            + " This may lead to an unexpected outcome on case-insensitive filesystems.",
-                    entryName,
-                    existingName);
-            getLogger().warn(casingMessage);
-            casingMessageEmitted.incrementAndGet();
-        } else if (previous != null
+        if (previous != null
                 && !previous.equals(entryName)
                 && Normalizer.normalize(previous, Normalizer.Form.NFC)
                         .equals(Normalizer.normalize(entryName, Normalizer.Form.NFC))) {
@@ -874,6 +866,15 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
                             "Archive entries '{}' and '{}' differ only by Unicode normalization and refer to the same file.",
                             escapeNonAscii(previous),
                             escapeNonAscii(entryName));
+        } else if (!requestedName.equals(existingName) && requestedName.equalsIgnoreCase(existingName)) {
+            String casingMessage = String.format(
+                    Locale.ENGLISH,
+                    "Archive entry '%s' and existing file '%s' names differ only by case."
+                            + " This may lead to an unexpected outcome on case-insensitive filesystems.",
+                    entryName,
+                    existingName);
+            getLogger().warn(casingMessage);
+            casingMessageEmitted.incrementAndGet();
         }
 
         // Override the existing file if isOverwrite() is true or if the file on disk is older than the one in the
