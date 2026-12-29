@@ -19,10 +19,14 @@ import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Stream;
 
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
+import org.apache.commons.io.IOUtils;
 import org.codehaus.plexus.archiver.Archiver;
 import org.codehaus.plexus.archiver.ArchiverException;
 import org.codehaus.plexus.archiver.UnArchiver;
@@ -42,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class TarStreamTest {
     @TempDir
@@ -77,6 +82,36 @@ class TarStreamTest {
         };
         assertSame(failure, assertThrows(IOException.class, tar::getEntries));
         assertThrows(IOException.class, stream::read);
+    }
+
+    @Test
+    void selectorReadsEntryNamedInPlatformEncoding() throws Exception {
+        String name = "caf\u00e9";
+        Charset charset = Charset.defaultCharset();
+        assumeTrue(charset.newEncoder().canEncode(name));
+        Path source = temp.resolve("source.tar");
+        try (TarArchiveOutputStream out = new TarArchiveOutputStream(Files.newOutputStream(source), charset.name())) {
+            TarArchiveEntry entry = new TarArchiveEntry(name);
+            entry.setSize(contents.length);
+            out.putArchiveEntry(entry);
+            out.write(contents);
+            out.closeArchiveEntry();
+        }
+        byte[] selected = new byte[contents.length];
+        TarUnArchiver extractor = new TarUnArchiver(source.toFile());
+        extractor.setDestDirectory(Files.createDirectory(temp.resolve("output")).toFile());
+        extractor.setFileSelectors(new FileSelector[] {
+            file -> {
+                try (InputStream in = file.getContents()) {
+                    IOUtils.readFully(in, selected);
+                }
+                return true;
+            }
+        });
+
+        extractor.extract();
+
+        assertArrayEquals(contents, selected);
     }
 
     @ParameterizedTest
