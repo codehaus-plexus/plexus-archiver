@@ -1,7 +1,5 @@
 package org.codehaus.plexus.archiver.util;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 
 import org.codehaus.plexus.archiver.ArchivedFileSet;
@@ -15,7 +13,7 @@ public class DefaultArchivedFileSet extends AbstractFileSet<DefaultArchivedFileS
 
     private final File archive;
 
-    public DefaultArchivedFileSet(@Nonnull File archive) {
+    public DefaultArchivedFileSet(File archive) {
         this.archive = archive;
     }
 

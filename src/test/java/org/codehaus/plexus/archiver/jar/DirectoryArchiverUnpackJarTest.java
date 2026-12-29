@@ -1,7 +1,5 @@
 package org.codehaus.plexus.archiver.jar;
 
-import javax.annotation.Nonnull;
-
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.IOException;
@@ -31,10 +29,8 @@ class DirectoryArchiverUnpackJarTest extends TestSupport {
 
         IdentityTransformer() {}
 
-        @Nonnull
         @Override
-        public InputStream transform(@Nonnull PlexusIoResource resource, @Nonnull InputStream inputStream)
-                throws IOException {
+        public InputStream transform(PlexusIoResource resource, InputStream inputStream) throws IOException {
             return inputStream;
         }
     }

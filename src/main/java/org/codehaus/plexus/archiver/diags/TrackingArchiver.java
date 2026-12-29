@@ -18,8 +18,6 @@
  */
 package org.codehaus.plexus.archiver.diags;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -56,17 +54,17 @@ public class TrackingArchiver implements Archiver {
     public void createArchive() throws ArchiverException, IOException {}
 
     @Override
-    public void addFileSet(final @Nonnull FileSet fileSet) throws ArchiverException {
+    public void addFileSet(final FileSet fileSet) throws ArchiverException {
         added.add(new Addition(fileSet, null, null, null, PlexusIoResourceAttributes.UNKNOWN_OCTAL_MODE));
     }
 
     @Override
-    public void addFile(final @Nonnull File inputFile, final @Nonnull String destFileName) throws ArchiverException {
+    public void addFile(final File inputFile, final String destFileName) throws ArchiverException {
         added.add(new Addition(inputFile, destFileName, null, null, PlexusIoResourceAttributes.UNKNOWN_OCTAL_MODE));
     }
 
     @Override
-    public void addFile(final @Nonnull File inputFile, final @Nonnull String destFileName, final int permissions)
+    public void addFile(final File inputFile, final String destFileName, final int permissions)
             throws ArchiverException {
         added.add(new Addition(inputFile, destFileName, null, null, permissions));
     }
@@ -165,7 +163,7 @@ public class TrackingArchiver implements Archiver {
     @Override
     public void setDotFileDirectory(final File dotFileDirectory) {}
 
-    public @Nonnull @Override ResourceIterator getResources() throws ArchiverException {
+    public @Override ResourceIterator getResources() throws ArchiverException {
         throw new RuntimeException("Not implemented");
     }
 

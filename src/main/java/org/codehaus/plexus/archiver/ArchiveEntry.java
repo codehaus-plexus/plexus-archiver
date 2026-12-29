@@ -16,8 +16,6 @@
  */
 package org.codehaus.plexus.archiver;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -42,7 +40,6 @@ public class ArchiveEntry {
 
     public static final int SYMLINK = 3;
 
-    @Nonnull
     private final PlexusIoResource resource;
 
     private final String name;
@@ -69,7 +66,7 @@ public class ArchiveEntry {
      */
     private ArchiveEntry(
             String name,
-            @Nonnull PlexusIoResource resource,
+            PlexusIoResource resource,
             int type,
             int mode,
             PlexusIoResourceCollection collection,
@@ -201,7 +198,7 @@ public class ArchiveEntry {
     }
 
     public static ArchiveEntry createDirectoryEntry(
-            String target, @Nonnull PlexusIoResource resource, int permissions, int defaultDirectoryPermissions)
+            String target, PlexusIoResource resource, int permissions, int defaultDirectoryPermissions)
             throws ArchiverException {
         if (!resource.isDirectory()) {
             throw new ArchiverException("Not a directory: " + resource.getName());
@@ -248,7 +245,7 @@ public class ArchiveEntry {
         this.attributes = attributes;
     }
 
-    public @Nonnull PlexusIoResource getResource() {
+    public PlexusIoResource getResource() {
         return resource;
     }
 

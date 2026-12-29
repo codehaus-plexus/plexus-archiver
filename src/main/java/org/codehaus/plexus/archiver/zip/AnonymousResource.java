@@ -1,7 +1,5 @@
 package org.codehaus.plexus.archiver.zip;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -22,7 +20,6 @@ public class AnonymousResource extends AbstractPlexusIoResource {
         this.file = file;
     }
 
-    @Nonnull
     @Override
     public InputStream getContents() throws IOException {
         throw new UnsupportedOperationException("not supp");

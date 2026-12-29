@@ -17,8 +17,6 @@
 
 package org.codehaus.plexus.archiver.manager;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.util.Arrays;
 import java.util.Collection;
@@ -49,14 +47,12 @@ abstract class AbstractArchiverManager implements ArchiverManager {
     }
 
     @Override
-    @Nonnull
-    public final Archiver getArchiver(@Nonnull String archiverName) throws NoSuchArchiverException {
+    public final Archiver getArchiver(String archiverName) throws NoSuchArchiverException {
         return getArchiverFactory(archiverName).create(configurer -> {});
     }
 
     @Override
-    @Nonnull
-    public final ArchiverFactory getArchiverFactory(@Nonnull String archiverName) throws NoSuchArchiverException {
+    public final ArchiverFactory getArchiverFactory(String archiverName) throws NoSuchArchiverException {
         requireNonNull(archiverName);
         ArchiverFactory archiver = archivers.get(archiverName);
         if (archiver == null) {
@@ -66,14 +62,12 @@ abstract class AbstractArchiverManager implements ArchiverManager {
     }
 
     @Override
-    @Nonnull
-    public final UnArchiver getUnArchiver(@Nonnull String unArchiverName) throws NoSuchArchiverException {
+    public final UnArchiver getUnArchiver(String unArchiverName) throws NoSuchArchiverException {
         return getUnArchiverFactory(unArchiverName).create(configurer -> {});
     }
 
     @Override
-    @Nonnull
-    public final UnArchiverFactory getUnArchiverFactory(@Nonnull String unArchiverName) throws NoSuchArchiverException {
+    public final UnArchiverFactory getUnArchiverFactory(String unArchiverName) throws NoSuchArchiverException {
         requireNonNull(unArchiverName);
         UnArchiverFactory unArchiver = unArchivers.get(unArchiverName);
         if (unArchiver == null) {
@@ -83,14 +77,12 @@ abstract class AbstractArchiverManager implements ArchiverManager {
     }
 
     @Override
-    @Nonnull
     public final PlexusIoResourceCollection getResourceCollection(String resourceCollectionName)
             throws NoSuchArchiverException {
         return getResourceCollectionFactory(resourceCollectionName).create(configurer -> {});
     }
 
     @Override
-    @Nonnull
     public final PlexusIoResourceCollectionFactory getResourceCollectionFactory(String resourceCollectionName)
             throws NoSuchArchiverException {
         requireNonNull(resourceCollectionName);
@@ -102,14 +94,12 @@ abstract class AbstractArchiverManager implements ArchiverManager {
     }
 
     @Override
-    @Nonnull
-    public final Archiver getArchiver(@Nonnull File file) throws NoSuchArchiverException {
+    public final Archiver getArchiver(File file) throws NoSuchArchiverException {
         return getArchiver(getFileExtension(file));
     }
 
     @Override
-    @Nonnull
-    public final ArchiverFactory getArchiverFactory(@Nonnull File file) throws NoSuchArchiverException {
+    public final ArchiverFactory getArchiverFactory(File file) throws NoSuchArchiverException {
         return getArchiverFactory(getFileExtension(file));
     }
 
@@ -119,44 +109,37 @@ abstract class AbstractArchiverManager implements ArchiverManager {
     }
 
     @Override
-    @Nonnull
-    public final UnArchiver getUnArchiver(@Nonnull File file) throws NoSuchArchiverException {
+    public final UnArchiver getUnArchiver(File file) throws NoSuchArchiverException {
         return getUnArchiver(getFileExtension(file));
     }
 
     @Override
-    @Nonnull
-    public final UnArchiverFactory getUnArchiverFactory(@Nonnull File file) throws NoSuchArchiverException {
+    public final UnArchiverFactory getUnArchiverFactory(File file) throws NoSuchArchiverException {
         return getUnArchiverFactory(getFileExtension(file));
     }
 
-    @Nonnull
     @Override
     public final Collection<String> getAvailableUnArchivers() {
         return unArchivers.keySet();
     }
 
     @Override
-    @Nonnull
-    public final PlexusIoResourceCollection getResourceCollection(@Nonnull File file) throws NoSuchArchiverException {
+    public final PlexusIoResourceCollection getResourceCollection(File file) throws NoSuchArchiverException {
         return getResourceCollection(getFileExtension(file));
     }
 
     @Override
-    @Nonnull
-    public final PlexusIoResourceCollectionFactory getResourceCollectionFactory(@Nonnull File file)
+    public final PlexusIoResourceCollectionFactory getResourceCollectionFactory(File file)
             throws NoSuchArchiverException {
         return getResourceCollectionFactory(getFileExtension(file));
     }
 
-    @Nonnull
     @Override
     public final Collection<String> getAvailableResourceCollections() {
         return plexusIoResourceCollections.keySet();
     }
 
-    @Nonnull
-    private static String getFileExtension(@Nonnull File file) {
+    private static String getFileExtension(File file) {
 
         String fileName = file.getName().toLowerCase(Locale.ROOT);
         String[] tokens = Arrays.stream(fileName.split("\\."))

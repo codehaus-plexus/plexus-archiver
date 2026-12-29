@@ -15,7 +15,6 @@
  */
 package org.codehaus.plexus.archiver.zstd;
 
-import javax.annotation.Nonnull;
 import javax.inject.Named;
 
 import java.io.File;
@@ -60,7 +59,7 @@ public class ZstdUnArchiver extends AbstractUnArchiver {
         }
     }
 
-    public static @Nonnull ZstdCompressorInputStream getZstdInputStream(InputStream in) throws ArchiverException {
+    public static ZstdCompressorInputStream getZstdInputStream(InputStream in) throws ArchiverException {
         try {
             return new ZstdCompressorInputStream(in);
         } catch (IOException ioe) {

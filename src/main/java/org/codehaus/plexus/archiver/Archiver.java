@@ -16,8 +16,6 @@
  */
 package org.codehaus.plexus.archiver;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -75,7 +73,7 @@ public interface Archiver {
      * @throws ArchiverException if adding the file set failed.
      * @since 1.0-alpha-9
      */
-    void addFileSet(@Nonnull FileSet fileSet) throws ArchiverException;
+    void addFileSet(FileSet fileSet) throws ArchiverException;
 
     /**
      * Adds a modern file set specification to the archive.
@@ -84,7 +82,7 @@ public interface Archiver {
      * @throws ArchiverException if adding the file set failed
      * @since 5.0.0
      */
-    default void addFileSet(@Nonnull FileSetSpec fileSetSpec) throws ArchiverException {
+    default void addFileSet(FileSetSpec fileSetSpec) throws ArchiverException {
         addFileSet(fileSetSpec.toFileSet());
     }
 
@@ -92,9 +90,9 @@ public interface Archiver {
 
     void addSymlink(String symlinkName, int permissions, String symlinkDestination) throws ArchiverException;
 
-    void addFile(@Nonnull File inputFile, @Nonnull String destFileName) throws ArchiverException;
+    void addFile(File inputFile, String destFileName) throws ArchiverException;
 
-    void addFile(@Nonnull File inputFile, @Nonnull String destFileName, int permissions) throws ArchiverException;
+    void addFile(File inputFile, String destFileName, int permissions) throws ArchiverException;
 
     /**
      * Adds the given archived file set to the archive.
@@ -112,7 +110,7 @@ public interface Archiver {
      * @throws ArchiverException if adding the file set failed
      * @since 5.0.0
      */
-    default void addArchivedFileSet(@Nonnull ArchivedFileSetSpec fileSetSpec) throws ArchiverException {
+    default void addArchivedFileSet(ArchivedFileSetSpec fileSetSpec) throws ArchiverException {
         addArchivedFileSet(fileSetSpec.toArchivedFileSet());
     }
 
@@ -201,7 +199,6 @@ public interface Archiver {
      *
      * @since 1.0-alpha-10
      */
-    @Nonnull
     ResourceIterator getResources() throws ArchiverException;
 
     /**

@@ -16,7 +16,6 @@
  */
 package org.codehaus.plexus.archiver;
 
-import javax.annotation.Nonnull;
 import javax.inject.Inject;
 import javax.inject.Provider;
 
@@ -280,7 +279,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
     }
 
     @Override
-    public void addFileSet(@Nonnull final FileSet fileSet) throws ArchiverException {
+    public void addFileSet(final FileSet fileSet) throws ArchiverException {
         final File directory = fileSet.getDirectory();
         if (directory == null) {
             throw new ArchiverException("The file sets base directory is null.");
@@ -330,7 +329,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
     }
 
     @Override
-    public void addFile(@Nonnull final File inputFile, @Nonnull final String destFileName) throws ArchiverException {
+    public void addFile(final File inputFile, final String destFileName) throws ArchiverException {
         int permissions;
         if (forcedFileMode > 0) {
             permissions = forcedFileMode;
@@ -376,7 +375,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
     }
 
     protected ArchiveEntry asArchiveEntry(
-            @Nonnull final PlexusIoResource resource,
+            final PlexusIoResource resource,
             final String destFileName,
             int permissions,
             PlexusIoResourceCollection collection)
@@ -426,8 +425,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
     }
 
     @Override
-    public void addFile(@Nonnull final File inputFile, @Nonnull String destFileName, int permissions)
-            throws ArchiverException {
+    public void addFile(final File inputFile, String destFileName, int permissions) throws ArchiverException {
         if (!inputFile.isFile() || !inputFile.exists()) {
             throw new ArchiverException(inputFile.getAbsolutePath() + " isn't a file.");
         }
@@ -453,7 +451,6 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
         }
     }
 
-    @Nonnull
     @Override
     public ResourceIterator getResources() throws ArchiverException {
         return new ResourceIterator() {
