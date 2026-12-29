@@ -769,6 +769,41 @@ class ExtractionPathTest {
         assertFalse(Files.exists(temp.resolve("outside?")));
     }
 
+    @ParameterizedTest
+    @CsvSource({"caf\u00e9, cafe\u0301", "cafe\u0301, caf\u00e9"})
+    void warnsOnlyWhenUnicodeNormalizationCollides(String first, String second) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Path probe = Files.createFile(root.resolve(first));
+        boolean collide = Files.exists(root.resolve(second));
+        Files.delete(probe);
+
+        Path archive = temp.resolve("names.zip");
+        try (ZipArchiveOutputStream out = new ZipArchiveOutputStream(Files.newOutputStream(archive))) {
+            for (String name : Arrays.asList(first, second)) {
+                out.putArchiveEntry(new ZipArchiveEntry(name));
+                out.write(name.getBytes(StandardCharsets.UTF_8));
+                out.closeArchiveEntry();
+            }
+        }
+        AbstractUnArchiver extractor = new ZipUnArchiver();
+        extractor.setSourceFile(archive.toFile());
+        extractor.setDestDirectory(root.toFile());
+        ByteArrayOutputStream log = new ByteArrayOutputStream();
+        PrintStream err = System.err;
+        System.setErr(new PrintStream(log, true, "UTF-8"));
+        try {
+            extractor.extract();
+        } finally {
+            System.setErr(err);
+        }
+
+        assertEquals(second, readString(root.resolve(second)));
+        assertEquals(collide ? second : first, readString(root.resolve(first)));
+        assertEquals(0, extractor.casingMessageEmitted.get());
+        String warnings = log.toString("UTF-8");
+        assertEquals(collide ? 1 : 0, warnings.split("Unicode normalization", -1).length - 1, warnings);
+    }
+
     /**
      * The warning must name the original entry even if the log cannot show its characters.
      *
