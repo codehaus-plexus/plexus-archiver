@@ -184,6 +184,7 @@ public abstract class AbstractZipArchiver extends AbstractArchiver {
         }
 
         finalizeZipOutputStream(zOut);
+        success = true;
     }
 
     protected void finalizeZipOutputStream(ConcurrentJarCreator zOut) throws IOException, ArchiverException {}
@@ -225,7 +226,7 @@ public abstract class AbstractZipArchiver extends AbstractArchiver {
 
         success = false;
 
-        if (doUpdate) {
+        if (doUpdate && !skipWriting) {
             renamedFile = FileUtils.createTempFile("zip", ".tmp", zipFile.getParentFile());
             renamedFile.deleteOnExit();
 
@@ -260,15 +261,6 @@ public abstract class AbstractZipArchiver extends AbstractArchiver {
 
         // Add the new files to the archive.
         addResources(iter, zOut);
-
-        // If we've been successful on an update, delete the
-        // temporary file
-        if (doUpdate) {
-            if (!renamedFile.delete()) {
-                getLogger().warn("Warning: unable to delete temporary file " + renamedFile.getName());
-            }
-        }
-        success = true;
     }
 
     /**
@@ -680,6 +672,11 @@ public abstract class AbstractZipArchiver extends AbstractArchiver {
                     zipArchiveOutputStream.close();
                 }
                 zipArchiveOutputStream = null;
+
+                // Entries are written here. Keep the original available to revert() until the write succeeds.
+                if (success && renamedFile != null && !renamedFile.delete()) {
+                    getLogger().warn("Warning: unable to delete temporary file " + renamedFile.getName());
+                }
             }
         } catch (IOException ex) {
             // If we're in this finally clause because of an
