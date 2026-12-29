@@ -42,6 +42,8 @@ public class TarFile implements ArchiveFile {
 
     private final File file;
 
+    private final String encoding;
+
     private TarArchiveInputStream inputStream;
 
     // A decompressor can reject its header before getInputStream returns the wrapper.
@@ -53,7 +55,12 @@ public class TarFile implements ArchiveFile {
      * Creates a new instance with the given file.
      */
     public TarFile(File file) {
+        this(file, "UTF8");
+    }
+
+    TarFile(File file, String encoding) {
         this.file = file;
+        this.encoding = encoding;
     }
 
     /**
@@ -158,7 +165,7 @@ public class TarFile implements ArchiveFile {
 
     private void open() throws IOException {
         try {
-            inputStream = new TarArchiveInputStream(bufferedInputStream(getInputStream(file)), "UTF8");
+            inputStream = new TarArchiveInputStream(bufferedInputStream(getInputStream(file)), encoding);
         } catch (IOException | RuntimeException | Error e) {
             IOUtils.closeQuietlySuppress(openingStream, e);
             throw e;

@@ -22,6 +22,7 @@ import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.util.zip.GZIPInputStream;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
@@ -93,8 +94,9 @@ public class TarUnArchiver extends AbstractUnArchiver {
     protected void execute(File sourceFile, File destDirectory, FileMapper[] fileMappers) throws ArchiverException {
         try {
             getLogger().info("Expanding: " + sourceFile + " into " + destDirectory);
-            // Selectors may read the entry without consuming the extraction stream.
-            TarFile tarFile = new TarFile(sourceFile) {
+            // Selectors may read the entry without consuming the extraction stream. Both have to decode names alike.
+            String encoding = Charset.defaultCharset().name();
+            TarFile tarFile = new TarFile(sourceFile, encoding) {
                 @Override
                 protected InputStream getInputStream(File file) throws IOException {
                     return decompress(compression, file, bufferedInputStream(super.getInputStream(file)));
@@ -102,7 +104,8 @@ public class TarUnArchiver extends AbstractUnArchiver {
             };
             try (Closeable selectorReader = tarFile::close;
                     InputStream input = bufferedInputStream(fileInputStream(sourceFile));
-                    TarArchiveInputStream tis = new TarArchiveInputStream(decompress(compression, sourceFile, input))) {
+                    TarArchiveInputStream tis =
+                            new TarArchiveInputStream(decompress(compression, sourceFile, input), encoding)) {
                 TarArchiveEntry te;
                 while ((te = tis.getNextEntry()) != null) {
                     TarResource fileInfo = new TarResource(tarFile, te);
