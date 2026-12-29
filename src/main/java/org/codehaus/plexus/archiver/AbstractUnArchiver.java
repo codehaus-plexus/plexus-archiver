@@ -20,7 +20,10 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.Charset;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystemLoopException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -52,6 +55,7 @@ import org.codehaus.plexus.components.io.resources.PlexusIoResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
 import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 
 // TODO there should really be constructors which take the source file.
@@ -374,7 +378,12 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             if (symlink) {
                 return;
             }
-            throw new ArchiverException("Entry is outside of the target directory (" + entryName + ")");
+            Path target = resolveExtractionPath(dir, entryName);
+            if (Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
+                    && !shouldExtractEntry(dir, target.toFile(), entryName, entryDate)) {
+                return;
+            }
+            throw new ArchiverException("Cannot overwrite symbolic link (" + entryName + ")");
         }
         if (use == PathUse.OTHER_ENTRY && destination.equals(resolveExtractionRoot(dir))) {
             throw new ArchiverException("Entry would replace the target directory (" + entryName + ")");
@@ -438,16 +447,16 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
     }
 
     /**
-     * Resolves an entry's parents and checks containment, leaving a final symlink for entry-type validation.
+     * Resolves the mapped entry name and checks containment of its canonical destination.
      * @param directory the trusted extraction root
      * @param name the mapped destination name
-     * @return a contained physical path without following its final symbolic link
+     * @return a contained destination using canonical-file semantics for a final symbolic link
      * @throws IOException if an existing component cannot be resolved
      * @throws ArchiverException if the name is invalid, the destination is outside the root, the reader rejects
      *         an intermediate symbolic link, or the destination ends at a redirected Windows reparse point
      */
     protected final Path resolveExtractionPath(File directory, String name) throws IOException {
-        return resolveExtractionPath(directory, name, PathUse.OTHER_ENTRY, name);
+        return resolveExtractionPath(directory, name, PathUse.CANONICAL, name);
     }
 
     /**
@@ -520,6 +529,8 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
     private enum PathUse {
         /** Follow the configured extraction root to its physical location. */
         ROOT,
+        /** Preserve canonical-file semantics for subclass callers. */
+        CANONICAL,
         /** Follow a final symbolic link to an existing directory and allow a junction to one. */
         DIRECTORY_ENTRY,
         /** Preserve a final symbolic link for validation and reject a redirected Windows reparse point. */
@@ -747,6 +758,18 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             }
             if (attributes.isSymbolicLink()) {
                 if (remaining.isEmpty() && use != PathUse.ROOT) {
+                    if (use == PathUse.CANONICAL) {
+                        // Windows canonical files can retain the link name even for an existing target.
+                        if (IS_WINDOWS && Files.exists(candidate)) {
+                            return candidate.toRealPath();
+                        }
+                        Path canonical = candidate.toFile().getCanonicalFile().toPath();
+                        // Spell its parent like the root even when macOS uses a different Unicode form.
+                        Path parent = canonical.getParent();
+                        return parent == null
+                                ? canonical
+                                : resolvePath(parent, PathUse.ROOT).resolve(canonical.getFileName());
+                    }
                     return candidate;
                 }
                 if (check != null) {
@@ -879,7 +902,14 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         Path output = replaceLink ? Files.createTempFile(destination.getParent(), ".plexus-", ".tmp") : destination;
         try {
             if (target == null || target.isEmpty()) {
-                Files.copy(contents, output, REPLACE_EXISTING);
+                if (replaceLink) {
+                    // REPLACE_EXISTING would recreate the temporary file with default permissions.
+                    try (OutputStream stream = Files.newOutputStream(output)) {
+                        contents.transferTo(stream);
+                    }
+                } else {
+                    Files.copy(contents, output, REPLACE_EXISTING);
+                }
             } else {
                 if (replaceLink) {
                     Files.delete(output);
@@ -889,7 +919,11 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
                 }
             }
             if (replaceLink) {
-                Files.move(output, destination, REPLACE_EXISTING);
+                try {
+                    Files.move(output, destination, ATOMIC_MOVE, REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException e) {
+                    Files.move(output, destination, REPLACE_EXISTING);
+                }
             }
             return true;
         } finally {
