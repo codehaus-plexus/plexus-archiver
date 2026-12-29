@@ -837,6 +837,7 @@ class ExtractionPathTest {
         }
         Path link = root.resolve("entry");
         symlink(link, target);
+        FileTime linkTime = Files.getLastModifiedTime(link, LinkOption.NOFOLLOW_LINKS);
         Path newTarget = writeString(root.resolve("new-target"), "new target contents");
         FileTime targetTime = FileTime.fromMillis(1500000000000L);
         Files.setLastModifiedTime(newTarget, targetTime);
@@ -857,6 +858,9 @@ class ExtractionPathTest {
                 assertEquals("replacement", readString(link));
             } else {
                 assertEquals(overwrite ? Paths.get("new-target") : target, Files.readSymbolicLink(link));
+                if (!overwrite) {
+                    assertEquals(linkTime, Files.getLastModifiedTime(link, LinkOption.NOFOLLOW_LINKS));
+                }
             }
         }
         assertEquals("new target contents", readString(newTarget));
