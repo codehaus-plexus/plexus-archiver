@@ -845,7 +845,7 @@ class ExtractionPathTest {
         AbstractUnArchiver extractor =
                 prepareMember(format, root, kind == Kind.DIRECTORY ? "entry/" : "entry", kind, value);
         extractor.setOverwrite(overwrite);
-        if (kind == Kind.DIRECTORY && location.equals("inside")) {
+        if (location.equals("inside") && (kind == Kind.DIRECTORY || (kind == Kind.FILE && !overwrite))) {
             extractor.extract();
             assertEquals(target, Files.readSymbolicLink(link));
         } else if (kind == Kind.DIRECTORY || (kind == Kind.FILE && !overwrite)) {
@@ -937,6 +937,35 @@ class ExtractionPathTest {
         assertTrue(failure.getMessage().contains("symbolic link"), failure::getMessage);
     }
 
+    /** A newer archive file must not write through an existing link when overwrite is disabled. */
+    @Test
+    void rejectsUpdateThroughLink() throws Exception {
+        Path target = writeString(temp.resolve("target"), "original");
+        Files.setLastModifiedTime(target, FileTime.fromMillis(ENTRY_TIME_MILLIS - 60000));
+        Path link = temp.resolve("entry");
+        symlink(link, target);
+        AbstractUnArchiver extractor = prepareMember(Format.TAR, temp, "entry", Kind.FILE, "replacement");
+        extractor.setOverwrite(false);
+
+        assertThrows(ArchiverException.class, extractor::extract);
+        assertEquals(target, Files.readSymbolicLink(link));
+        assertEquals("original", readString(target));
+    }
+
+    /** Subclasses receive the contained target of a final link. */
+    @Test
+    void resolvesFinalLinkForSubclass() throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Path inside = writeString(root.resolve("target"), "original");
+        Path outside = writeString(temp.resolve("other"), "other");
+        symlink(root.resolve("inside"), inside);
+        symlink(root.resolve("outside"), outside);
+        AbstractUnArchiver resolver = new ZipUnArchiver();
+
+        assertEquals(inside.toRealPath(), resolver.resolveExtractionPath(root.toFile(), "inside"));
+        assertThrows(ArchiverException.class, () -> resolver.resolveExtractionPath(root.toFile(), "outside"));
+    }
+
     /** A replacement link to a relative directory must resolve from the entry's parent, including on Windows. */
     @Test
     void replacesFinalDirectorySymlink() throws Exception {
@@ -956,6 +985,32 @@ class ExtractionPathTest {
         assertTrue(Files.isDirectory(second));
     }
 
+    /** A replacement with no archive mode keeps the temporary file's permissions. */
+    @Test
+    void keepsPrivatePermissionsWithoutMode() throws Exception {
+        assumeTrue(Files.getFileStore(temp).supportsFileAttributeView("posix"));
+        Path entry = temp.resolve("entry");
+        symlink(entry, writeString(temp.resolve("target"), "original"));
+        AbstractUnArchiver extractor = new ZipUnArchiver();
+        extractor.extractFile(
+                null,
+                temp.toFile(),
+                new ByteArrayInputStream(new byte[] {1}),
+                "entry",
+                new Date(ENTRY_TIME_MILLIS),
+                false,
+                null,
+                null,
+                null);
+        assertTrue(Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS));
+        assertOwnerOnly(entry);
+    }
+
+    private static void assertOwnerOnly(Path file) throws IOException {
+        assertTrue(Files.getPosixFilePermissions(file).stream()
+                .allMatch(permission -> permission.name().startsWith("OWNER_")));
+    }
+
     /** An unreadable file entry leaves the old link in place and cleans up the incomplete replacement. */
     @Test
     void preservesFinalSymlinkOnReadFailure() throws Exception {
@@ -966,6 +1021,15 @@ class ExtractionPathTest {
         InputStream broken = new InputStream() {
             @Override
             public int read() throws IOException {
+                if (Files.getFileStore(temp).supportsFileAttributeView("posix")) {
+                    try (Stream<Path> children = Files.list(temp)) {
+                        Path staged = children.filter(
+                                        path -> path.getFileName().toString().startsWith(".plexus-"))
+                                .findFirst()
+                                .orElseThrow();
+                        assertOwnerOnly(staged);
+                    }
+                }
                 throw failure;
             }
         };

@@ -49,10 +49,17 @@ with either setting of the TAR traversal option:
   replaces an existing final symbolic link, including a dangling link. For
   example, if `assets/logo.png` is a symlink, the archive entry becomes the
   new `assets/logo.png` and the former target is untouched. With overwrite
-  disabled, a regular-file entry encountering a final symlink fails and a
-  symbolic-link entry keeps the existing link. A directory entry accepts a
-  final symlink to an existing directory inside the extraction directory,
-  unless the TAR traversal option is enabled, and rejects any other one. The
+  disabled, a symbolic-link entry keeps the existing link. A regular-file
+  entry skips a link to an up-to-date regular file inside the extraction
+  directory. Otherwise it fails instead of writing through the link.
+- A regular file replacing a link is written to a temporary file beside the
+  link. On POSIX filesystems, the replacement retains owner-only permissions
+  when the archive has no mode or the extractor ignores permissions.
+  The extractor tries an atomic move first and falls back to a regular
+  replacement if the filesystem cannot replace the link atomically.
+- A directory entry accepts a final symlink to an existing directory inside
+  the extraction directory unless the TAR traversal option is enabled.
+  It rejects any other final link. The
   overwrite setting makes no difference. A directory entry selected for
   writing over an existing regular file also fails.
 - Symbolic links are created using the target stored in the archive. The

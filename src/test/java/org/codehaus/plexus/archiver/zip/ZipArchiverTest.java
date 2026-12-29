@@ -845,7 +845,7 @@ class ZipArchiverTest extends BasePlexusArchiverTest {
             assertEquals("“content”", readString(entry));
         } else {
             ArchiverException exception = assertThrows(ArchiverException.class, unArchiver::extract);
-            assertEquals("Entry is outside of the target directory (entry1)", exception.getMessage());
+            assertEquals("Cannot overwrite symbolic link (entry1)", exception.getMessage());
             assertTrue(Files.isSymbolicLink(entry));
         }
     }
