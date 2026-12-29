@@ -36,6 +36,7 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -260,6 +261,23 @@ class SymlinkFailureModeTest {
     @Test
     void defaultsToCopyTarget() {
         assertThat(new TarUnArchiver().getSymlinkFailureMode()).isEqualTo(SymlinkFailureMode.COPY_TARGET);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"tar", "zip"})
+    @DisabledOnOs(OS.WINDOWS)
+    void rejectsFileBelowOutsideLinkInNewDestination(String format) throws Exception {
+        Path outside = Files.createDirectory(temp.resolve("outside"));
+        String[] entries = {"link", "->../outside", "link/file", "content"};
+        UnArchiver extractor = format.equals("tar") ? new TarUnArchiver(tar(entries)) : new ZipUnArchiver(zip(entries));
+        dest = temp.resolve("out");
+        extractor.setDestDirectory(dest.toFile());
+
+        assertThatThrownBy(extractor::extract)
+                .isInstanceOf(ArchiverException.class)
+                .hasMessageContaining("outside of the target directory (link/file)");
+        assertThat(dest.resolve("link")).isSymbolicLink();
+        assertThat(outside).isEmptyDirectory();
     }
 
     @Test
