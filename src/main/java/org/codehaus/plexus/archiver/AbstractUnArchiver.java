@@ -603,8 +603,9 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         Path root = resolveExtractionRoot(directory);
         Path entry = mappedEntryPath(name);
         // Only rootless entries can start at the resolved root. Windows rooted paths can be non-absolute.
-        Path destination =
-                entry.getRoot() == null ? resolvePath(root, entry, use) : resolvePath(root.resolve(entry), use);
+        Path resolved = entry.getRoot() == null ? resolvePath(root, entry, use) : resolvePath(root.resolve(entry), use);
+        // startsWith compares names literally, so it must never see a "..".
+        Path destination = resolved.normalize();
         if (!destination.startsWith(root)) {
             throw new ArchiverException("Entry is outside of the target directory (" + name + ")");
         }
