@@ -16,8 +16,6 @@
  */
 package org.codehaus.plexus.archiver.zip;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -108,7 +106,6 @@ public abstract class AbstractZipUnArchiver extends AbstractUnArchiver {
             return zipEntry.isUnixSymlink();
         }
 
-        @Nonnull
         @Override
         public InputStream getContents() throws IOException {
             return zipFile.getInputStream(zipEntry);

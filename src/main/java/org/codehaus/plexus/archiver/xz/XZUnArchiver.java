@@ -15,7 +15,6 @@
  */
 package org.codehaus.plexus.archiver.xz;
 
-import javax.annotation.Nonnull;
 import javax.inject.Named;
 
 import java.io.File;
@@ -61,7 +60,7 @@ public class XZUnArchiver extends AbstractUnArchiver {
         }
     }
 
-    public static @Nonnull XZCompressorInputStream getXZInputStream(InputStream in) throws ArchiverException {
+    public static XZCompressorInputStream getXZInputStream(InputStream in) throws ArchiverException {
         try {
             return new XZCompressorInputStream(in);
         } catch (IOException ioe) {

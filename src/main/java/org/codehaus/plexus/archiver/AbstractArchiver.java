@@ -16,7 +16,6 @@
  */
 package org.codehaus.plexus.archiver;
 
-import javax.annotation.Nonnull;
 import javax.inject.Inject;
 import javax.inject.Provider;
 
@@ -294,20 +293,20 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
 
     @Override
     @Deprecated
-    public void addDirectory(@Nonnull final File directory) throws ArchiverException {
+    public void addDirectory(final File directory) throws ArchiverException {
         addFileSet(fileSet(directory).prefixed("").includeExclude(null, null).includeEmptyDirs(includeEmptyDirs));
     }
 
     @Override
     @Deprecated
-    public void addDirectory(@Nonnull final File directory, final String prefix) throws ArchiverException {
+    public void addDirectory(final File directory, final String prefix) throws ArchiverException {
         addFileSet(
                 fileSet(directory).prefixed(prefix).includeExclude(null, null).includeEmptyDirs(includeEmptyDirs));
     }
 
     @Override
     @Deprecated
-    public void addDirectory(@Nonnull final File directory, final String[] includes, final String[] excludes)
+    public void addDirectory(final File directory, final String[] includes, final String[] excludes)
             throws ArchiverException {
         addFileSet(fileSet(directory)
                 .prefixed("")
@@ -318,7 +317,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
     @Override
     @Deprecated
     public void addDirectory(
-            @Nonnull final File directory, final String prefix, final String[] includes, final String[] excludes)
+            final File directory, final String prefix, final String[] includes, final String[] excludes)
             throws ArchiverException {
         addFileSet(fileSet(directory)
                 .prefixed(prefix)
@@ -327,7 +326,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
     }
 
     @Override
-    public void addFileSet(@Nonnull final FileSet fileSet) throws ArchiverException {
+    public void addFileSet(final FileSet fileSet) throws ArchiverException {
         final File directory = fileSet.getDirectory();
         if (directory == null) {
             throw new ArchiverException("The file sets base directory is null.");
@@ -377,7 +376,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
     }
 
     @Override
-    public void addFile(@Nonnull final File inputFile, @Nonnull final String destFileName) throws ArchiverException {
+    public void addFile(final File inputFile, final String destFileName) throws ArchiverException {
         int permissions;
         if (forcedFileMode > 0) {
             permissions = forcedFileMode;
@@ -423,7 +422,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
     }
 
     protected ArchiveEntry asArchiveEntry(
-            @Nonnull final PlexusIoResource resource,
+            final PlexusIoResource resource,
             final String destFileName,
             int permissions,
             PlexusIoResourceCollection collection)
@@ -473,8 +472,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
     }
 
     @Override
-    public void addFile(@Nonnull final File inputFile, @Nonnull String destFileName, int permissions)
-            throws ArchiverException {
+    public void addFile(final File inputFile, String destFileName, int permissions) throws ArchiverException {
         if (!inputFile.isFile() || !inputFile.exists()) {
             throw new ArchiverException(inputFile.getAbsolutePath() + " isn't a file.");
         }
@@ -500,7 +498,6 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
         }
     }
 
-    @Nonnull
     @Override
     public ResourceIterator getResources() throws ArchiverException {
         return new ResourceIterator() {
@@ -744,7 +741,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
     @Override
     @Deprecated
     public void addArchivedFileSet(
-            @Nonnull final File archiveFile, final String prefix, final String[] includes, final String[] excludes)
+            final File archiveFile, final String prefix, final String[] includes, final String[] excludes)
             throws ArchiverException {
         addArchivedFileSet(archivedFileSet(archiveFile)
                 .prefixed(prefix)
@@ -757,7 +754,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
      */
     @Override
     @Deprecated
-    public void addArchivedFileSet(@Nonnull final File archiveFile, final String prefix) throws ArchiverException {
+    public void addArchivedFileSet(final File archiveFile, final String prefix) throws ArchiverException {
         addArchivedFileSet(archivedFileSet(archiveFile).prefixed(prefix).includeEmptyDirs(includeEmptyDirs));
     }
 
@@ -766,7 +763,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
      */
     @Override
     @Deprecated
-    public void addArchivedFileSet(@Nonnull final File archiveFile, final String[] includes, final String[] excludes)
+    public void addArchivedFileSet(final File archiveFile, final String[] includes, final String[] excludes)
             throws ArchiverException {
         addArchivedFileSet(
                 archivedFileSet(archiveFile).includeExclude(includes, excludes).includeEmptyDirs(includeEmptyDirs));
@@ -777,7 +774,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
      */
     @Override
     @Deprecated
-    public void addArchivedFileSet(@Nonnull final File archiveFile) throws ArchiverException {
+    public void addArchivedFileSet(final File archiveFile) throws ArchiverException {
         addArchivedFileSet(archivedFileSet(archiveFile).includeEmptyDirs(includeEmptyDirs));
     }
 

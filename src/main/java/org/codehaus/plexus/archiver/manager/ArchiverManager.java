@@ -16,8 +16,6 @@
  */
 package org.codehaus.plexus.archiver.manager;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.util.Collection;
 
@@ -29,30 +27,21 @@ import org.codehaus.plexus.components.io.resources.PlexusIoResourceCollection;
  * @author dantran
  */
 public interface ArchiverManager {
-    @Nonnull
-    Archiver getArchiver(@Nonnull String archiverName) throws NoSuchArchiverException;
+    Archiver getArchiver(String archiverName) throws NoSuchArchiverException;
 
-    @Nonnull
-    Archiver getArchiver(@Nonnull File file) throws NoSuchArchiverException;
+    Archiver getArchiver(File file) throws NoSuchArchiverException;
 
-    @Nonnull
     Collection<String> getAvailableArchivers();
 
-    @Nonnull
-    UnArchiver getUnArchiver(@Nonnull String unArchiverName) throws NoSuchArchiverException;
+    UnArchiver getUnArchiver(String unArchiverName) throws NoSuchArchiverException;
 
-    @Nonnull
-    UnArchiver getUnArchiver(@Nonnull File file) throws NoSuchArchiverException;
+    UnArchiver getUnArchiver(File file) throws NoSuchArchiverException;
 
-    @Nonnull
     Collection<String> getAvailableUnArchivers();
 
-    @Nonnull
-    PlexusIoResourceCollection getResourceCollection(@Nonnull File file) throws NoSuchArchiverException;
+    PlexusIoResourceCollection getResourceCollection(File file) throws NoSuchArchiverException;
 
-    @Nonnull
     PlexusIoResourceCollection getResourceCollection(String unArchiverName) throws NoSuchArchiverException;
 
-    @Nonnull
     Collection<String> getAvailableResourceCollections();
 }

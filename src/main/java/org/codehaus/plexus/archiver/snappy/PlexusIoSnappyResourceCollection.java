@@ -1,7 +1,5 @@
 package org.codehaus.plexus.archiver.snappy;
 
-import javax.annotation.Nonnull;
-import javax.annotation.WillNotClose;
 import javax.inject.Named;
 
 import java.io.File;
@@ -20,9 +18,8 @@ import org.codehaus.plexus.components.io.resources.PlexusIoCompressedFileResourc
 @Named("snappy")
 public class PlexusIoSnappyResourceCollection extends PlexusIoCompressedFileResourceCollection {
 
-    @Nonnull
     @Override
-    protected @WillNotClose InputStream getInputStream(File file) throws IOException {
+    protected InputStream getInputStream(File file) throws IOException {
         return SnappyUnArchiver.getSnappyInputStream(Streams.fileInputStream(file));
     }
 

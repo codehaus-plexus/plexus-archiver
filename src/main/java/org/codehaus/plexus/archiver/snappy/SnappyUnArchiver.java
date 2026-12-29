@@ -16,7 +16,6 @@
  */
 package org.codehaus.plexus.archiver.snappy;
 
-import javax.annotation.Nonnull;
 import javax.inject.Named;
 
 import java.io.File;
@@ -61,8 +60,7 @@ public class SnappyUnArchiver extends AbstractUnArchiver {
         }
     }
 
-    public static @Nonnull FramedSnappyCompressorInputStream getSnappyInputStream(InputStream bis)
-            throws ArchiverException {
+    public static FramedSnappyCompressorInputStream getSnappyInputStream(InputStream bis) throws ArchiverException {
         try {
             return new FramedSnappyCompressorInputStream(bis);
         } catch (IOException e) {

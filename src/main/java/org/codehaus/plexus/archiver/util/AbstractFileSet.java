@@ -15,8 +15,6 @@
  */
 package org.codehaus.plexus.archiver.util;
 
-import javax.annotation.Nonnull;
-
 import org.codehaus.plexus.archiver.BaseFileSet;
 import org.codehaus.plexus.components.io.filemappers.FileMapper;
 import org.codehaus.plexus.components.io.fileselectors.FileSelector;
@@ -168,7 +166,7 @@ public abstract class AbstractFileSet<T extends AbstractFileSet> implements Base
         return (T) this;
     }
 
-    public void setStreamTransformer(@Nonnull InputStreamTransformer streamTransformer) {
+    public void setStreamTransformer(InputStreamTransformer streamTransformer) {
         this.streamTransformer = streamTransformer;
     }
 

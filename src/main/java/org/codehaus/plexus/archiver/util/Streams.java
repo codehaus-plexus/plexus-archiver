@@ -15,9 +15,6 @@
  */
 package org.codehaus.plexus.archiver.util;
 
-import javax.annotation.WillClose;
-import javax.annotation.WillNotClose;
-
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
@@ -77,8 +74,7 @@ public class Streams {
         }
     }
 
-    public static void copyFully(@WillClose InputStream zIn, @WillClose OutputStream out, String gzip)
-            throws ArchiverException {
+    public static void copyFully(InputStream zIn, OutputStream out, String gzip) throws ArchiverException {
         // There must be 1 million libs out there that do this
         try (OutputStream o = out) {
             copyFullyDontCloseOutput(zIn, o, gzip);
@@ -87,7 +83,7 @@ public class Streams {
         }
     }
 
-    public static void copyFullyDontCloseOutput(@WillClose InputStream zIn, @WillNotClose OutputStream out, String gzip)
+    public static void copyFullyDontCloseOutput(InputStream zIn, OutputStream out, String gzip)
             throws ArchiverException {
         // There must be 1 million libs out there that do this
         try (InputStream in = zIn) {

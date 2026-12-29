@@ -1,7 +1,5 @@
 package org.codehaus.plexus.archiver.zip;
 
-import javax.annotation.Nonnull;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -74,7 +72,6 @@ public class ZipResource extends AbstractPlexusIoResource implements ResourceAtt
         return null;
     }
 
-    @Nonnull
     @Override
     public InputStream getContents() throws IOException {
         final InputStream inputStream = zipFile.getInputStream(entry);
