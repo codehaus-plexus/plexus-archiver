@@ -166,11 +166,12 @@ class DirectoryArchiverDestinationTest {
         assertThat(dest.resolve("a/x/y/file.txt")).hasContent("content");
     }
 
-    @Test
-    void rejectsParentSegmentAfterRegularFile() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"a/.", "a/../b.txt"})
+    void rejectsDotSegmentsAfterRegularFile(String name) throws Exception {
         Files.createDirectory(dest);
         Path parent = Files.write(dest.resolve("a"), "original".getBytes(StandardCharsets.UTF_8));
-        archiver.addFile(file, "a/../b.txt");
+        archiver.addFile(file, name);
 
         assertThatThrownBy(archiver::createArchive)
                 .isInstanceOf(ArchiverException.class)

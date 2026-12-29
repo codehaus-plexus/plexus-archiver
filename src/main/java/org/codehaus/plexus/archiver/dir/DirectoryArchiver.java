@@ -217,10 +217,10 @@ public class DirectoryArchiver extends AbstractArchiver {
         Path current = root;
         for (int i = root.getNameCount(); i < path.getNameCount(); i++) {
             String part = path.getName(i).toString();
+            if ((part.equals(".") || part.equals("..")) && Files.isRegularFile(current)) {
+                throw new NotDirectoryException(current.toString());
+            }
             if (part.equals("..")) {
-                if (Files.isRegularFile(current)) {
-                    throw new NotDirectoryException(current.toString());
-                }
                 if (current.getParent() != null) {
                     current = current.getParent();
                 }
