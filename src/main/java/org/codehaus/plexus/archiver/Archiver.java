@@ -16,8 +16,6 @@
  */
 package org.codehaus.plexus.archiver;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -76,7 +74,7 @@ public interface Archiver {
      * @deprecated Will go away in next major version
      */
     @Deprecated
-    void addDirectory(@Nonnull File directory) throws ArchiverException;
+    void addDirectory(File directory) throws ArchiverException;
 
     /**
      * Obsolete, use {@link #addFileSet(FileSet)}.
@@ -84,7 +82,7 @@ public interface Archiver {
      * @deprecated Will go away in next major version
      */
     @Deprecated
-    void addDirectory(@Nonnull File directory, String prefix) throws ArchiverException;
+    void addDirectory(File directory, String prefix) throws ArchiverException;
 
     /**
      * Obsolete, use {@link #addFileSet(FileSet)}.
@@ -92,7 +90,7 @@ public interface Archiver {
      * @deprecated Will go away in next major version
      */
     @Deprecated
-    void addDirectory(@Nonnull File directory, String[] includes, String[] excludes) throws ArchiverException;
+    void addDirectory(File directory, String[] includes, String[] excludes) throws ArchiverException;
 
     /**
      * Obsolete, use {@link #addFileSet(FileSet)}.
@@ -100,8 +98,7 @@ public interface Archiver {
      * @deprecated Will go away in next major version
      */
     @Deprecated
-    void addDirectory(@Nonnull File directory, String prefix, String[] includes, String[] excludes)
-            throws ArchiverException;
+    void addDirectory(File directory, String prefix, String[] includes, String[] excludes) throws ArchiverException;
 
     /**
      * Adds the given file set to the archive. This method is basically obsoleting {@link #addDirectory(File)},
@@ -113,23 +110,15 @@ public interface Archiver {
      * Adding the file set failed.
      * @since 1.0-alpha-9
      */
-    void addFileSet(@Nonnull FileSet fileSet) throws ArchiverException;
+    void addFileSet(FileSet fileSet) throws ArchiverException;
 
     void addSymlink(String symlinkName, String symlinkDestination) throws ArchiverException;
 
     void addSymlink(String symlinkName, int permissions, String symlinkDestination) throws ArchiverException;
 
-    void addFile(@Nonnull File inputFile, @Nonnull String destFileName) throws ArchiverException;
+    void addFile(File inputFile, String destFileName) throws ArchiverException;
 
-    void addFile(@Nonnull File inputFile, @Nonnull String destFileName, int permissions) throws ArchiverException;
-
-    /**
-     * Obsolete, use {@link #addArchivedFileSet(ArchivedFileSet)}.
-     *
-     * @deprecated Will go away in next major version
-     */
-    @Deprecated
-    void addArchivedFileSet(@Nonnull File archiveFile) throws ArchiverException;
+    void addFile(File inputFile, String destFileName, int permissions) throws ArchiverException;
 
     /**
      * Obsolete, use {@link #addArchivedFileSet(ArchivedFileSet)}.
@@ -137,7 +126,15 @@ public interface Archiver {
      * @deprecated Will go away in next major version
      */
     @Deprecated
-    void addArchivedFileSet(@Nonnull File archiveFile, String prefix) throws ArchiverException;
+    void addArchivedFileSet(File archiveFile) throws ArchiverException;
+
+    /**
+     * Obsolete, use {@link #addArchivedFileSet(ArchivedFileSet)}.
+     *
+     * @deprecated Will go away in next major version
+     */
+    @Deprecated
+    void addArchivedFileSet(File archiveFile, String prefix) throws ArchiverException;
 
     /**
      * Obsolete, use {@link #addArchivedFileSet(ArchivedFileSet)}.
@@ -153,7 +150,7 @@ public interface Archiver {
      * @deprecated Will go away in next major version
      */
     @Deprecated
-    void addArchivedFileSet(@Nonnull File archiveFile, String prefix, String[] includes, String[] excludes)
+    void addArchivedFileSet(File archiveFile, String prefix, String[] includes, String[] excludes)
             throws ArchiverException;
 
     /**
@@ -256,7 +253,6 @@ public interface Archiver {
      *
      * @since 1.0-alpha-10
      */
-    @Nonnull
     ResourceIterator getResources() throws ArchiverException;
 
     /**

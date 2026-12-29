@@ -1,7 +1,5 @@
 package org.codehaus.plexus.archiver;
 
-import javax.annotation.CheckForNull;
-
 import org.codehaus.plexus.components.io.filemappers.FileMapper;
 import org.codehaus.plexus.components.io.fileselectors.FileSelector;
 import org.codehaus.plexus.components.io.functions.InputStreamTransformer;
@@ -18,21 +16,18 @@ public interface BaseFileSet {
      * Returns the prefix, which the file sets contents shall
      * have.
      */
-    @CheckForNull
     String getPrefix();
 
     /**
      * Returns a string of patterns, which included files
      * should match.
      */
-    @CheckForNull
     String[] getIncludes();
 
     /**
      * Returns a string of patterns, which excluded files
      * should match.
      */
-    @CheckForNull
     String[] getExcludes();
 
     /**
@@ -56,7 +51,6 @@ public interface BaseFileSet {
      * Returns a set of file selectors, which should be used
      * to select the included files.
      */
-    @CheckForNull
     FileSelector[] getFileSelectors();
 
     /**
@@ -70,6 +64,5 @@ public interface BaseFileSet {
      * Returns a set of file mappers, which should be used
      * to change the filename of the included files.
      */
-    @CheckForNull
     FileMapper[] getFileMappers();
 }

@@ -18,8 +18,6 @@
  */
 package org.codehaus.plexus.archiver.diags;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -62,19 +60,19 @@ public class TrackingArchiver implements Archiver {
     public void createArchive() throws ArchiverException, IOException {}
 
     @Override
-    public void addDirectory(final @Nonnull File directory) throws ArchiverException {
+    public void addDirectory(final File directory) throws ArchiverException {
         added.add(new Addition(directory, null, null, null, PlexusIoResourceAttributes.UNKNOWN_OCTAL_MODE));
     }
 
     @Override
     @Deprecated
-    public void addDirectory(final @Nonnull File directory, final String prefix) throws ArchiverException {
+    public void addDirectory(final File directory, final String prefix) throws ArchiverException {
         added.add(new Addition(directory, prefix, null, null, PlexusIoResourceAttributes.UNKNOWN_OCTAL_MODE));
     }
 
     @Override
     @Deprecated
-    public void addDirectory(final @Nonnull File directory, final String[] includes, final String[] excludes)
+    public void addDirectory(final File directory, final String[] includes, final String[] excludes)
             throws ArchiverException {
         added.add(new Addition(directory, null, includes, excludes, PlexusIoResourceAttributes.UNKNOWN_OCTAL_MODE));
     }
@@ -82,35 +80,35 @@ public class TrackingArchiver implements Archiver {
     @Override
     @Deprecated
     public void addDirectory(
-            final @Nonnull File directory, final String prefix, final String[] includes, final String[] excludes)
+            final File directory, final String prefix, final String[] includes, final String[] excludes)
             throws ArchiverException {
         added.add(new Addition(directory, prefix, includes, excludes, PlexusIoResourceAttributes.UNKNOWN_OCTAL_MODE));
     }
 
     @Override
-    public void addFileSet(final @Nonnull FileSet fileSet) throws ArchiverException {
+    public void addFileSet(final FileSet fileSet) throws ArchiverException {
         added.add(new Addition(fileSet, null, null, null, PlexusIoResourceAttributes.UNKNOWN_OCTAL_MODE));
     }
 
     @Override
-    public void addFile(final @Nonnull File inputFile, final @Nonnull String destFileName) throws ArchiverException {
+    public void addFile(final File inputFile, final String destFileName) throws ArchiverException {
         added.add(new Addition(inputFile, destFileName, null, null, PlexusIoResourceAttributes.UNKNOWN_OCTAL_MODE));
     }
 
     @Override
-    public void addFile(final @Nonnull File inputFile, final @Nonnull String destFileName, final int permissions)
+    public void addFile(final File inputFile, final String destFileName, final int permissions)
             throws ArchiverException {
         added.add(new Addition(inputFile, destFileName, null, null, permissions));
     }
 
     @Override
-    public void addArchivedFileSet(final @Nonnull File archiveFile) throws ArchiverException {
+    public void addArchivedFileSet(final File archiveFile) throws ArchiverException {
         added.add(new Addition(archiveFile, null, null, null, PlexusIoResourceAttributes.UNKNOWN_OCTAL_MODE));
     }
 
     @Override
     @Deprecated
-    public void addArchivedFileSet(final @Nonnull File archiveFile, final String prefix) throws ArchiverException {
+    public void addArchivedFileSet(final File archiveFile, final String prefix) throws ArchiverException {
         added.add(new Addition(archiveFile, prefix, null, null, PlexusIoResourceAttributes.UNKNOWN_OCTAL_MODE));
     }
 
@@ -134,7 +132,7 @@ public class TrackingArchiver implements Archiver {
     @Override
     @Deprecated
     public void addArchivedFileSet(
-            final @Nonnull File archiveFile, final String prefix, final String[] includes, final String[] excludes)
+            final File archiveFile, final String prefix, final String[] includes, final String[] excludes)
             throws ArchiverException {
         added.add(new Addition(archiveFile, prefix, includes, excludes, PlexusIoResourceAttributes.UNKNOWN_OCTAL_MODE));
     }
@@ -223,7 +221,7 @@ public class TrackingArchiver implements Archiver {
     @Override
     public void setDotFileDirectory(final File dotFileDirectory) {}
 
-    public @Nonnull @Override ResourceIterator getResources() throws ArchiverException {
+    public @Override ResourceIterator getResources() throws ArchiverException {
         throw new RuntimeException("Not implemented");
     }
 

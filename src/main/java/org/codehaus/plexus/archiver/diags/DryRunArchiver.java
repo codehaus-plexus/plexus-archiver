@@ -18,8 +18,6 @@
  */
 package org.codehaus.plexus.archiver.diags;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -50,7 +48,7 @@ public class DryRunArchiver extends DelgatingArchiver {
      */
     @Override
     public void addArchivedFileSet(
-            final @Nonnull File archiveFile, final String prefix, final String[] includes, final String[] excludes) {
+            final File archiveFile, final String prefix, final String[] includes, final String[] excludes) {
         debug("DRY RUN: Skipping delegated call to: " + getMethodName());
     }
 
@@ -65,7 +63,7 @@ public class DryRunArchiver extends DelgatingArchiver {
      */
     @Override
     @Deprecated
-    public void addArchivedFileSet(final @Nonnull File archiveFile, final String prefix) throws ArchiverException {
+    public void addArchivedFileSet(final File archiveFile, final String prefix) throws ArchiverException {
         debug("DRY RUN: Skipping delegated call to: " + getMethodName());
     }
 
@@ -82,7 +80,7 @@ public class DryRunArchiver extends DelgatingArchiver {
      * {@inheritDoc}
      */
     @Override
-    public void addArchivedFileSet(final @Nonnull File archiveFile) throws ArchiverException {
+    public void addArchivedFileSet(final File archiveFile) throws ArchiverException {
         debug("DRY RUN: Skipping delegated call to: " + getMethodName());
     }
 
@@ -91,7 +89,7 @@ public class DryRunArchiver extends DelgatingArchiver {
      */
     @Override
     public void addDirectory(
-            final @Nonnull File directory, final String prefix, final String[] includes, final String[] excludes)
+            final File directory, final String prefix, final String[] includes, final String[] excludes)
             throws ArchiverException {
         debug("DRY RUN: Skipping delegated call to: " + getMethodName());
     }
@@ -117,7 +115,7 @@ public class DryRunArchiver extends DelgatingArchiver {
      */
     @Override
     @Deprecated
-    public void addDirectory(final @Nonnull File directory, final String prefix) throws ArchiverException {
+    public void addDirectory(final File directory, final String prefix) throws ArchiverException {
         debug("DRY RUN: Skipping delegated call to: " + getMethodName());
     }
 
@@ -126,7 +124,7 @@ public class DryRunArchiver extends DelgatingArchiver {
      */
     @Override
     @Deprecated
-    public void addDirectory(final @Nonnull File directory, final String[] includes, final String[] excludes)
+    public void addDirectory(final File directory, final String[] includes, final String[] excludes)
             throws ArchiverException {
         debug("DRY RUN: Skipping delegated call to: " + getMethodName());
     }
@@ -136,7 +134,7 @@ public class DryRunArchiver extends DelgatingArchiver {
      */
     @Override
     @Deprecated
-    public void addDirectory(final @Nonnull File directory) throws ArchiverException {
+    public void addDirectory(final File directory) throws ArchiverException {
         debug("DRY RUN: Skipping delegated call to: " + getMethodName());
     }
 
@@ -144,7 +142,7 @@ public class DryRunArchiver extends DelgatingArchiver {
      * {@inheritDoc}
      */
     @Override
-    public void addFile(final @Nonnull File inputFile, final @Nonnull String destFileName, final int permissions)
+    public void addFile(final File inputFile, final String destFileName, final int permissions)
             throws ArchiverException {
         debug("DRY RUN: Skipping delegated call to: " + getMethodName());
     }
@@ -153,7 +151,7 @@ public class DryRunArchiver extends DelgatingArchiver {
      * {@inheritDoc}
      */
     @Override
-    public void addFile(final @Nonnull File inputFile, final @Nonnull String destFileName) throws ArchiverException {
+    public void addFile(final File inputFile, final String destFileName) throws ArchiverException {
         debug("DRY RUN: Skipping delegated call to: " + getMethodName());
     }
 
@@ -191,7 +189,7 @@ public class DryRunArchiver extends DelgatingArchiver {
      * {@inheritDoc}
      */
     @Override
-    public void addFileSet(final @Nonnull FileSet fileSet) throws ArchiverException {
+    public void addFileSet(final FileSet fileSet) throws ArchiverException {
         debug("DRY RUN: Skipping delegated call to: " + getMethodName());
     }
 

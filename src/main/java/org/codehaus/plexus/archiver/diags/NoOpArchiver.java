@@ -15,8 +15,6 @@
  */
 package org.codehaus.plexus.archiver.diags;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -49,22 +47,22 @@ public class NoOpArchiver implements Archiver {
     public void createArchive() throws ArchiverException, IOException {}
 
     @Override
-    public void addDirectory(@Nonnull File directory) throws ArchiverException {}
+    public void addDirectory(File directory) throws ArchiverException {}
 
     @Override
-    public void addDirectory(@Nonnull File directory, String prefix) throws ArchiverException {}
-
-    @Override
-    @Deprecated
-    public void addDirectory(@Nonnull File directory, String[] includes, String[] excludes) throws ArchiverException {}
+    public void addDirectory(File directory, String prefix) throws ArchiverException {}
 
     @Override
     @Deprecated
-    public void addDirectory(@Nonnull File directory, String prefix, String[] includes, String[] excludes)
+    public void addDirectory(File directory, String[] includes, String[] excludes) throws ArchiverException {}
+
+    @Override
+    @Deprecated
+    public void addDirectory(File directory, String prefix, String[] includes, String[] excludes)
             throws ArchiverException {}
 
     @Override
-    public void addFileSet(@Nonnull FileSet fileSet) throws ArchiverException {}
+    public void addFileSet(FileSet fileSet) throws ArchiverException {}
 
     @Override
     public void addSymlink(String symlinkName, String symlinkDestination) throws ArchiverException {}
@@ -73,26 +71,25 @@ public class NoOpArchiver implements Archiver {
     public void addSymlink(String symlinkName, int permissions, String symlinkDestination) throws ArchiverException {}
 
     @Override
-    public void addFile(@Nonnull File inputFile, @Nonnull String destFileName) throws ArchiverException {}
+    public void addFile(File inputFile, String destFileName) throws ArchiverException {}
 
     @Override
-    public void addFile(@Nonnull File inputFile, @Nonnull String destFileName, int permissions)
-            throws ArchiverException {}
-
-    @Override
-    @Deprecated
-    public void addArchivedFileSet(@Nonnull File archiveFile) throws ArchiverException {}
+    public void addFile(File inputFile, String destFileName, int permissions) throws ArchiverException {}
 
     @Override
     @Deprecated
-    public void addArchivedFileSet(@Nonnull File archiveFile, String prefix) throws ArchiverException {}
+    public void addArchivedFileSet(File archiveFile) throws ArchiverException {}
+
+    @Override
+    @Deprecated
+    public void addArchivedFileSet(File archiveFile, String prefix) throws ArchiverException {}
 
     @Override
     public void addArchivedFileSet(File archiveFile, String[] includes, String[] excludes) throws ArchiverException {}
 
     @Override
     @Deprecated
-    public void addArchivedFileSet(@Nonnull File archiveFile, String prefix, String[] includes, String[] excludes)
+    public void addArchivedFileSet(File archiveFile, String prefix, String[] includes, String[] excludes)
             throws ArchiverException {}
 
     @Override
@@ -168,7 +165,6 @@ public class NoOpArchiver implements Archiver {
     @Override
     public void setDotFileDirectory(File dotFileDirectory) {}
 
-    @Nonnull
     @Override
     public ResourceIterator getResources() throws ArchiverException {
         return new ResourceIterator() {
