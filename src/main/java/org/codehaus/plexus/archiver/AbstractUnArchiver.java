@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystemLoopException;
@@ -921,7 +922,11 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             if (replaceLink) {
                 try {
                     Files.move(output, destination, ATOMIC_MOVE, REPLACE_EXISTING);
-                } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException e) {
+                } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException | AccessDeniedException e) {
+                    // Windows reports access denied when an atomic move would replace a directory link.
+                    if (e instanceof AccessDeniedException && !(IS_WINDOWS && Files.isSymbolicLink(destination))) {
+                        throw e;
+                    }
                     Files.move(output, destination, REPLACE_EXISTING);
                 }
             }
