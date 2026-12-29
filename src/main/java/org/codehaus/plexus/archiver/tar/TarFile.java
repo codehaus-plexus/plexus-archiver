@@ -11,6 +11,7 @@ import java.util.NoSuchElementException;
 import org.apache.commons.compress.archivers.ArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
+import org.apache.commons.io.IOUtils;
 import org.codehaus.plexus.archiver.ArchiveFile;
 import org.codehaus.plexus.archiver.util.Streams;
 
@@ -42,6 +43,9 @@ public class TarFile implements ArchiveFile {
     private final File file;
 
     private TarArchiveInputStream inputStream;
+
+    // A decompressor can reject its header before getInputStream returns the wrapper.
+    private InputStream openingStream;
 
     private TarArchiveEntry currentEntry;
 
@@ -124,7 +128,8 @@ public class TarFile implements ArchiveFile {
     }
 
     protected InputStream getInputStream(File file) throws IOException {
-        return Streams.fileInputStream(file);
+        openingStream = Streams.fileInputStream(file);
+        return openingStream;
     }
 
     private InputStream getInputStream(TarArchiveEntry entry, TarArchiveEntry currentEntry) throws IOException {
@@ -152,7 +157,14 @@ public class TarFile implements ArchiveFile {
     }
 
     private void open() throws IOException {
-        inputStream = new TarArchiveInputStream(bufferedInputStream(getInputStream(file)), "UTF8");
+        try {
+            inputStream = new TarArchiveInputStream(bufferedInputStream(getInputStream(file)), "UTF8");
+        } catch (IOException | RuntimeException | Error e) {
+            IOUtils.closeQuietlySuppress(openingStream, e);
+            throw e;
+        } finally {
+            openingStream = null;
+        }
     }
 
     private boolean findEntry(TarArchiveEntry entry, TarArchiveEntry currentEntry) throws IOException {

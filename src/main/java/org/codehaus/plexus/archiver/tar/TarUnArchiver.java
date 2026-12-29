@@ -18,6 +18,7 @@ package org.codehaus.plexus.archiver.tar;
 
 import javax.inject.Named;
 
+import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -92,9 +93,16 @@ public class TarUnArchiver extends AbstractUnArchiver {
     protected void execute(File sourceFile, File destDirectory, FileMapper[] fileMappers) throws ArchiverException {
         try {
             getLogger().info("Expanding: " + sourceFile + " into " + destDirectory);
-            TarFile tarFile = new TarFile(sourceFile);
-            try (TarArchiveInputStream tis = new TarArchiveInputStream(
-                    decompress(compression, sourceFile, bufferedInputStream(fileInputStream(sourceFile))))) {
+            // Selectors may read the entry without consuming the extraction stream.
+            TarFile tarFile = new TarFile(sourceFile) {
+                @Override
+                protected InputStream getInputStream(File file) throws IOException {
+                    return decompress(compression, file, bufferedInputStream(super.getInputStream(file)));
+                }
+            };
+            try (Closeable selectorReader = tarFile::close;
+                    InputStream input = bufferedInputStream(fileInputStream(sourceFile));
+                    TarArchiveInputStream tis = new TarArchiveInputStream(decompress(compression, sourceFile, input))) {
                 TarArchiveEntry te;
                 while ((te = tis.getNextEntry()) != null) {
                     TarResource fileInfo = new TarResource(tarFile, te);
