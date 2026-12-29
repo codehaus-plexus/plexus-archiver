@@ -751,7 +751,7 @@ class ExtractionPathTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"caf\u00e9, cafe\u0301", "cafe\u0301, caf\u00e9"})
+    @CsvSource({"caf\u00e9, cafe\u0301", "cafe\u0301, caf\u00e9", "K, \u212a", "\u212a, K"})
     void warnsOnlyWhenUnicodeNormalizationCollides(String first, String second) throws Exception {
         Path root = Files.createDirectory(temp.resolve("root"));
         Path probe = Files.createFile(root.resolve(first));
