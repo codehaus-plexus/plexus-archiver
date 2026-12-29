@@ -21,6 +21,7 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -36,6 +37,7 @@ import java.util.stream.Stream;
 import org.apache.commons.compress.archivers.ArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
+import org.apache.commons.compress.archivers.tar.TarConstants;
 import org.apache.commons.io.IOUtils;
 import org.codehaus.plexus.archiver.ArchiverException;
 import org.codehaus.plexus.components.io.filemappers.FileMapper;
@@ -52,10 +54,61 @@ import static org.codehaus.plexus.archiver.TestFiles.readString;
 import static org.codehaus.plexus.archiver.TestFiles.writeString;
 import static org.codehaus.plexus.archiver.tar.TarHardLinkTest.compress;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class TarStreamingTest {
     @TempDir
     Path temp;
+
+    /** Extraction historically reads non-PAX names using the platform charset. */
+    @Test
+    void usesPlatformEncodingForExtraction() throws Exception {
+        String name = "caf\u00e9";
+        Charset charset = Charset.defaultCharset();
+        assumeTrue(charset.newEncoder().canEncode(name));
+        Path source = temp.resolve("names.tar");
+        try (TarArchiveOutputStream out = new TarArchiveOutputStream(Files.newOutputStream(source), charset.name())) {
+            TarHardLinkTest.entry(out, name, "data", null);
+            TarHardLinkTest.entry(out, "alias", "", name);
+        }
+        try (TarFile reader = new TarUnArchiver().newTarFile(source.toFile())) {
+            Enumeration<ArchiveEntry> entries = reader.getEntries();
+            assertEquals(name, entries.nextElement().getName());
+            TarArchiveEntry alias = (TarArchiveEntry) entries.nextElement();
+            assertEquals(name, alias.getLinkName());
+            try (InputStream contents = reader.getInputStream(alias)) {
+                assertEquals("data", IOUtils.toString(contents, StandardCharsets.UTF_8));
+            }
+        }
+    }
+
+    /** The sparse member and its hard link expose the same bytes, including the trailing hole. */
+    @Test
+    void reportsExpandedSizeForSparseMembers() throws Exception {
+        Path source = temp.resolve("sparse.tar");
+        try (TarArchiveOutputStream out = new TarArchiveOutputStream(Files.newOutputStream(source))) {
+            byte[] map = "24 GNU.sparse.size=1024\n29 GNU.sparse.map=0,4,1024,0\n".getBytes(StandardCharsets.US_ASCII);
+            TarArchiveEntry pax = new TarArchiveEntry("PaxHeaders/data", TarConstants.LF_PAX_EXTENDED_HEADER_LC);
+            pax.setSize(map.length);
+            out.putArchiveEntry(pax);
+            out.write(map);
+            out.closeArchiveEntry();
+            TarHardLinkTest.entry(out, "data", "abcd", null);
+            TarHardLinkTest.entry(out, "alias", "", "data");
+        }
+        try (TarFile reader = new TarFile(source.toFile())) {
+            Enumeration<ArchiveEntry> entries = reader.getEntries();
+            byte[] expected = Arrays.copyOf("abcd".getBytes(StandardCharsets.US_ASCII), 1024);
+            for (String name : Arrays.asList("data", "alias")) {
+                TarResource resource = new TarResource(reader, (TarArchiveEntry) entries.nextElement());
+                assertEquals(name, resource.getName());
+                assertEquals(expected.length, resource.getSize());
+                try (InputStream contents = resource.getContents()) {
+                    assertArrayEquals(expected, IOUtils.toByteArray(contents));
+                }
+            }
+        }
+    }
 
     /** Exercises the streaming contract both with and without links through every decoder. */
     static Stream<Arguments> extractionCases() {

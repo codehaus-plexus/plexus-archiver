@@ -22,6 +22,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -271,7 +272,7 @@ public class TarUnArchiver extends AbstractUnArchiver {
      * @return a reader whose enumeration and explicit content lookups use the same decoder configuration
      */
     protected TarFile newTarFile(File sourceFile) {
-        return new TarFile(sourceFile) {
+        return new TarFile(sourceFile, Charset.defaultCharset()) {
             /** Applies decompression when a cursor opens, without any preliminary scan. */
             @Override
             protected InputStream getInputStream(File file) throws IOException {
