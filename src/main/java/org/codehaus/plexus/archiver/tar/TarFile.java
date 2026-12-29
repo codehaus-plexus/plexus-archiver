@@ -11,7 +11,6 @@ import java.util.NoSuchElementException;
 import org.apache.commons.compress.archivers.ArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
-import org.apache.commons.io.IOUtils;
 import org.codehaus.plexus.archiver.ArchiveFile;
 import org.codehaus.plexus.archiver.util.Streams;
 
@@ -160,8 +159,10 @@ public class TarFile implements ArchiveFile {
         try {
             inputStream = new TarArchiveInputStream(bufferedInputStream(getInputStream(file)), "UTF8");
         } catch (IOException | RuntimeException | Error e) {
-            IOUtils.closeQuietlySuppress(openingStream, e);
-            throw e;
+            // Closes the source and keeps the original failure; IOUtils.closeQuietlySuppress needs Commons IO 2.22.
+            try (InputStream ignored = openingStream) {
+                throw e;
+            }
         } finally {
             openingStream = null;
         }
