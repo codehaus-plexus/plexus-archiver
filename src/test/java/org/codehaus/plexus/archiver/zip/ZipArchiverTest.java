@@ -83,12 +83,14 @@ import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -120,6 +122,37 @@ class ZipArchiverTest extends BasePlexusArchiverTest {
 
         assertThrows(ArchiverException.class, update::createArchive);
         assertArrayEquals(contents, Files.readAllBytes(zipFile.toPath()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, false", "true, false", "false, true"})
+    void failedFinalizationRestoresOriginalArchive(boolean doubleFilePass, boolean failWrite) throws Exception {
+        File zipFile = new File(tempDir, "archive.zip");
+        ZipArchiver original = getZipArchiver(zipFile);
+        original.addFile(new File("pom.xml"), "old.xml");
+        original.createArchive();
+        byte[] contents = Files.readAllBytes(zipFile.toPath());
+
+        ArchiverException failure = new ArchiverException("finalization failed");
+        ZipArchiver update = new ZipArchiver() {
+            @Override
+            protected void finalizeZipOutputStream(ConcurrentJarCreator zOut) {
+                throw failure;
+            }
+        };
+        update.setDestFile(zipFile);
+        update.setUpdateMode(true);
+        update.doubleFilePass = doubleFilePass;
+        Path input = Files.createFile(tempDir.toPath().resolve("new.xml"));
+        update.addFile(input.toFile(), "new.xml");
+        if (failWrite) {
+            Files.delete(input);
+        }
+
+        assertSame(failure, assertThrows(ArchiverException.class, update::createArchive));
+        assertArrayEquals(contents, Files.readAllBytes(zipFile.toPath()));
+        Files.deleteIfExists(input);
+        assertArrayEquals(new String[] {zipFile.getName()}, tempDir.list());
     }
 
     @Test
