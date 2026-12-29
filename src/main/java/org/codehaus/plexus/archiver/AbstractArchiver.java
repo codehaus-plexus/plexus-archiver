@@ -38,7 +38,6 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
 
-import org.apache.commons.io.IOUtils;
 import org.codehaus.plexus.archiver.manager.ArchiverManager;
 import org.codehaus.plexus.archiver.manager.NoSuchArchiverException;
 import org.codehaus.plexus.archiver.manager.ServiceLoaderArchiverManager;
@@ -104,6 +103,8 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
     private final boolean replacePathSlashesToJavaPaths = File.separatorChar == '/';
 
     private final List<Closeable> closeables = new ArrayList<>();
+
+    private final List<PlexusIoResourceCollection> ownedCollections = new ArrayList<>();
 
     /**
      * since 2.2 is on by default
@@ -719,10 +720,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
 
     /** Adds a collection that this archiver has opened and has to close. Callers close what they pass to addResources. */
     private void addOwnedResources(PlexusIoResourceCollection collection) throws ArchiverException {
-        addCloseable(
-                collection instanceof PlexusIoProxyResourceCollection
-                        ? ((PlexusIoProxyResourceCollection) collection).getSrc()
-                        : collection);
+        ownedCollections.add(collection);
         addResources(collection);
     }
 
@@ -964,12 +962,38 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
 
     protected abstract void close() throws IOException;
 
+    /** Releases iterators and internally owned collections, attempting every registered close. */
     protected void cleanUp() throws IOException {
-        try {
-            IOUtils.close(closeables.toArray(new Closeable[0]));
-        } finally {
-            closeables.clear();
-            resources.clear();
+        List<Object> pending = new ArrayList<>(closeables);
+        pending.addAll(ownedCollections);
+        // Detach ownership before closing so a failure cannot retain readers across archive operations.
+        closeables.clear();
+        ownedCollections.clear();
+        resources.clear();
+        IOException failure = null;
+        for (Object resource : pending) {
+            try {
+                closeIfCloseable(resource);
+            } catch (IOException e) {
+                if (failure == null) {
+                    failure = e;
+                } else if (failure != e) {
+                    failure.addSuppressed(e);
+                }
+            }
+        }
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    /** Reaches an internally owned collection through proxy wrappers before releasing its resources. */
+    private static void closeIfCloseable(Object resource) throws IOException {
+        while (resource instanceof PlexusIoProxyResourceCollection) {
+            resource = ((PlexusIoProxyResourceCollection) resource).getSrc();
+        }
+        if (resource instanceof Closeable) {
+            ((Closeable) resource).close();
         }
     }
 
