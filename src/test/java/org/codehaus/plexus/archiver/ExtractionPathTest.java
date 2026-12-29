@@ -985,30 +985,21 @@ class ExtractionPathTest {
         assertTrue(Files.isDirectory(second));
     }
 
-    /** A replacement with no archive mode keeps the temporary file's permissions. */
-    @Test
-    void keepsPrivatePermissionsWithoutMode() throws Exception {
+    /** A file that replaces a link gets the same permissions as any other new file. */
+    @ParameterizedTest
+    @EnumSource(Format.class)
+    void replacesLinkWithDefaultPermissions(Format format) throws Exception {
         assumeTrue(Files.getFileStore(temp).supportsFileAttributeView("posix"));
+        Path ordinary = Files.createFile(temp.resolve("ordinary"));
         Path entry = temp.resolve("entry");
         symlink(entry, writeString(temp.resolve("target"), "original"));
-        AbstractUnArchiver extractor = new ZipUnArchiver();
-        extractor.extractFile(
-                null,
-                temp.toFile(),
-                new ByteArrayInputStream(new byte[] {1}),
-                "entry",
-                new Date(ENTRY_TIME_MILLIS),
-                false,
-                null,
-                null,
-                null);
-        assertTrue(Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS));
-        assertOwnerOnly(entry);
-    }
+        AbstractUnArchiver extractor = prepareMember(format, temp, "entry", Kind.FILE, "replacement");
+        extractor.setIgnorePermissions(true);
 
-    private static void assertOwnerOnly(Path file) throws IOException {
-        assertTrue(Files.getPosixFilePermissions(file).stream()
-                .allMatch(permission -> permission.name().startsWith("OWNER_")));
+        extractor.extract();
+
+        assertTrue(Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS));
+        assertEquals(Files.getPosixFilePermissions(ordinary), Files.getPosixFilePermissions(entry));
     }
 
     /** An unreadable file entry leaves the old link in place and cleans up the incomplete replacement. */
@@ -1021,15 +1012,6 @@ class ExtractionPathTest {
         InputStream broken = new InputStream() {
             @Override
             public int read() throws IOException {
-                if (Files.getFileStore(temp).supportsFileAttributeView("posix")) {
-                    try (Stream<Path> children = Files.list(temp)) {
-                        Path staged = children.filter(
-                                        path -> path.getFileName().toString().startsWith(".plexus-"))
-                                .findFirst()
-                                .orElseThrow();
-                        assertOwnerOnly(staged);
-                    }
-                }
                 throw failure;
             }
         };

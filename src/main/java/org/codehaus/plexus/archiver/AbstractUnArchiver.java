@@ -20,7 +20,6 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -45,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.codehaus.plexus.archiver.util.ArchiveEntryUtils;
@@ -935,24 +935,13 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             String entryName,
             boolean replaceLink)
             throws IOException {
-        Path output = replaceLink ? Files.createTempFile(destination.getParent(), ".plexus-", ".tmp") : destination;
+        // Files.createTempFile would leave the replacement readable by its owner only.
+        Path output = replaceLink ? destination.resolveSibling(".plexus-" + UUID.randomUUID() + ".tmp") : destination;
         try {
             if (target == null || target.isEmpty()) {
-                if (replaceLink) {
-                    // REPLACE_EXISTING would recreate the temporary file with default permissions.
-                    try (OutputStream stream = Files.newOutputStream(output)) {
-                        contents.transferTo(stream);
-                    }
-                } else {
-                    Files.copy(contents, output, REPLACE_EXISTING);
-                }
-            } else {
-                if (replaceLink) {
-                    Files.delete(output);
-                }
-                if (!createSymlinkEntry(resolveExtractionRoot(directory), output, destination, target, entryName)) {
-                    return false;
-                }
+                Files.copy(contents, output, REPLACE_EXISTING);
+            } else if (!createSymlinkEntry(resolveExtractionRoot(directory), output, destination, target, entryName)) {
+                return false;
             }
             if (replaceLink) {
                 try {
