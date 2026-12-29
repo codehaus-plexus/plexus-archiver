@@ -32,10 +32,12 @@ import java.nio.file.Paths;
 import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
+import java.text.Normalizer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -85,6 +87,9 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
 
     /** Directory spellings are reused only after a fresh NOFOLLOW identity check, within one extraction. */
     private Map<Path, ResolvedDirectory> resolvedDirectories;
+
+    // Non-ASCII names only. On macOS, converting an entry name to a Path can lose its original Unicode spelling.
+    private Map<Path, String> entrySpellings;
 
     /**
      * A directory whose real path can be reused during the current extraction.
@@ -187,6 +192,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
     @Override
     public final void extract() throws ArchiverException {
         resolvedDirectories = new LinkedHashMap<>(16, 0.75f, true);
+        entrySpellings = new HashMap<>();
         try {
             validate();
             warnIfReplaced(destDirectory);
@@ -202,12 +208,14 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             runArchiveFinalizers();
         } finally {
             resolvedDirectories = null;
+            entrySpellings = null;
         }
     }
 
     @Override
     public final void extract(final String path, final File outputDirectory) throws ArchiverException {
         resolvedDirectories = new LinkedHashMap<>(16, 0.75f, true);
+        entrySpellings = new HashMap<>();
         try {
             validate(path, outputDirectory);
             warnIfReplaced(outputDirectory);
@@ -223,6 +231,7 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             runArchiveFinalizers();
         } finally {
             resolvedDirectories = null;
+            entrySpellings = null;
         }
     }
 
@@ -814,6 +823,10 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
     // Visible for testing
     protected boolean shouldExtractEntry(File targetDirectory, File targetFileName, String entryName, Date entryDate)
             throws IOException {
+        String previous = entrySpellings == null || entryName.chars().allMatch(c -> c < 128)
+                ? null
+                : entrySpellings.put(targetFileName.toPath(), entryName);
+
         //     entryname  | entrydate | filename   | filedate | behavior
         // (1) readme.txt | 1970      | -          | -        | always extract if the file does not exist
         // (2) readme.txt | 1970      | readme.txt | 2020     | do not overwrite unless isOverwrite() is true
@@ -851,6 +864,15 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
                     existingName);
             getLogger().warn(casingMessage);
             casingMessageEmitted.incrementAndGet();
+        } else if (previous != null
+                && !previous.equals(entryName)
+                && Normalizer.normalize(previous, Normalizer.Form.NFC)
+                        .equals(Normalizer.normalize(entryName, Normalizer.Form.NFC))) {
+            getLogger()
+                    .warn(
+                            "Archive entries '{}' and '{}' differ only by Unicode normalization and refer to the same file.",
+                            escapeNonAscii(previous),
+                            escapeNonAscii(entryName));
         }
 
         // Override the existing file if isOverwrite() is true or if the file on disk is older than the one in the
