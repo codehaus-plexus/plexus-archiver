@@ -29,7 +29,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import org.codehaus.plexus.archiver.ArchiverException;
-import org.codehaus.plexus.util.io.CachingOutputStream;
 
 public class Streams {
 

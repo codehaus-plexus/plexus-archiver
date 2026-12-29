@@ -17,14 +17,22 @@ package org.codehaus.plexus.archiver.util;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Locale;
 
 import org.codehaus.plexus.archiver.ArchiverException;
 import org.codehaus.plexus.components.io.attributes.AttributeUtils;
-import org.codehaus.plexus.util.Os;
 import org.slf4j.Logger;
 
 @SuppressWarnings("JavaDoc")
 public final class ArchiveEntryUtils {
+
+    private static final boolean UNIX = isUnix(File.pathSeparator, System.getProperty("os.name"));
+
+    /** Unix-like file systems, which includes Mac OS X but not the classic Mac OS or OpenVMS. */
+    static boolean isUnix(String pathSeparator, String osName) {
+        String name = osName.toLowerCase(Locale.US);
+        return ":".equals(pathSeparator) && !name.contains("openvms") && (!name.contains("mac") || name.endsWith("x"));
+    }
 
     private ArchiveEntryUtils() {
         // no op
@@ -57,7 +65,7 @@ public final class ArchiveEntryUtils {
     }
 
     public static void chmod(final File file, final int mode) throws ArchiverException {
-        if (!Os.isFamily(Os.FAMILY_UNIX)) {
+        if (!UNIX) {
             return;
         }
 

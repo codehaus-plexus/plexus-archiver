@@ -20,6 +20,7 @@ package org.codehaus.plexus.archiver.manager;
 import javax.annotation.Nonnull;
 
 import java.io.File;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Locale;
 import java.util.Map;
@@ -27,7 +28,6 @@ import java.util.Map;
 import org.codehaus.plexus.archiver.Archiver;
 import org.codehaus.plexus.archiver.UnArchiver;
 import org.codehaus.plexus.components.io.resources.PlexusIoResourceCollection;
-import org.codehaus.plexus.util.StringUtils;
 
 import static java.util.Objects.requireNonNull;
 
@@ -159,7 +159,9 @@ abstract class AbstractArchiverManager implements ArchiverManager {
     private static String getFileExtension(@Nonnull File file) {
 
         String fileName = file.getName().toLowerCase(Locale.ROOT);
-        String[] tokens = StringUtils.split(fileName, ".");
+        String[] tokens = Arrays.stream(fileName.split("\\."))
+                .filter(token -> !token.isEmpty())
+                .toArray(String[]::new);
 
         String archiveExt = "";
 

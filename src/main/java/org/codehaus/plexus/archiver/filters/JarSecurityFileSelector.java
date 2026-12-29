@@ -21,7 +21,6 @@ import java.io.IOException;
 
 import org.codehaus.plexus.components.io.fileselectors.FileInfo;
 import org.codehaus.plexus.components.io.fileselectors.FileSelector;
-import org.codehaus.plexus.util.SelectorUtils;
 
 /**
  * @since 1.0-alpha-9
@@ -42,14 +41,45 @@ public class JarSecurityFileSelector implements FileSelector {
 
     @Override
     public boolean isSelected(@Nonnull FileInfo fileInfo) throws IOException {
-        String name = fileInfo.getName();
+        return !isSecurityFile(fileInfo.getName());
+    }
 
+    static boolean isSecurityFile(String name) {
         for (String pattern : SECURITY_FILE_PATTERNS) {
-            if (SelectorUtils.match(pattern, name)) {
+            if (matches(pattern, name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Matches a whole name, case-sensitively: {@code *} stands for any characters, path separators included,
+     * and {@code ?} for exactly one.
+     */
+    static boolean matches(String pattern, String name) {
+        int p = 0;
+        int n = 0;
+        int star = -1;
+        int resume = 0;
+        while (n < name.length()) {
+            if (p < pattern.length() && pattern.charAt(p) == '*') {
+                star = p++;
+                resume = n;
+            } else if (p < pattern.length() && (pattern.charAt(p) == '?' || pattern.charAt(p) == name.charAt(n))) {
+                p++;
+                n++;
+            } else if (star >= 0) {
+                // let the last star take one more character and try again
+                p = star + 1;
+                n = ++resume;
+            } else {
                 return false;
             }
         }
-
-        return true;
+        while (p < pattern.length() && pattern.charAt(p) == '*') {
+            p++;
+        }
+        return p == pattern.length();
     }
 }

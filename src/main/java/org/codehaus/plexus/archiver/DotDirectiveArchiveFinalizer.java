@@ -5,12 +5,15 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 
 import org.codehaus.plexus.archiver.util.DefaultFileSet;
-import org.codehaus.plexus.util.FileUtils;
-import org.codehaus.plexus.util.StringUtils;
+import org.codehaus.plexus.components.io.resources.PlexusIoFileResourceCollection;
+import org.codehaus.plexus.components.io.resources.PlexusIoResource;
 
 /**
  * An {@link ArchiveFinalizer} that process dot files with archiver directives
@@ -40,13 +43,13 @@ public class DotDirectiveArchiveFinalizer extends AbstractArchiveFinalizer {
     @Override
     public void finalizeArchiveCreation(Archiver archiver) throws ArchiverException {
         try {
-            List<File> dotFiles = FileUtils.getFiles(dotFileDirectory, dotFilePrefix + "*", null);
+            List<File> dotFiles = findDotFiles();
 
             for (File dotFile : dotFiles) {
                 try (BufferedReader in = Files.newBufferedReader(dotFile.toPath(), StandardCharsets.UTF_8)) {
 
                     for (String line = in.readLine(); line != null; line = in.readLine()) {
-                        String[] s = StringUtils.split(line, ":");
+                        String[] s = split(line, ":");
 
                         if (s.length == 1) {
                             File directory = new File(dotFileDirectory, s[0]);
@@ -72,6 +75,30 @@ public class DotDirectiveArchiveFinalizer extends AbstractArchiveFinalizer {
         } catch (IOException e) {
             throw new ArchiverException("Error processing dot files.", e);
         }
+    }
+
+    /** The files matching the prefix, which is an include pattern or a comma separated list of them. */
+    private List<File> findDotFiles() throws IOException {
+        PlexusIoFileResourceCollection collection = new PlexusIoFileResourceCollection();
+        collection.setBaseDir(dotFileDirectory);
+        collection.setIncludes(split(dotFilePrefix + "*", ","));
+        collection.setUsingDefaultExcludes(false);
+
+        List<File> dotFiles = new ArrayList<>();
+        for (Iterator<PlexusIoResource> resources = collection.getResources(); resources.hasNext(); ) {
+            PlexusIoResource resource = resources.next();
+            if (resource.isFile()) {
+                dotFiles.add(new File(dotFileDirectory, resource.getName()));
+            }
+        }
+        return dotFiles;
+    }
+
+    /** Splits on a single character, without empty tokens. */
+    private static String[] split(String text, String separator) {
+        return Arrays.stream(text.split(separator))
+                .filter(token -> !token.isEmpty())
+                .toArray(String[]::new);
     }
 
     @Override

@@ -24,6 +24,8 @@ import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.util.Calendar;
 import java.util.Deque;
@@ -31,6 +33,7 @@ import java.util.Hashtable;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.zip.CRC32;
 
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
@@ -49,7 +52,6 @@ import org.codehaus.plexus.archiver.util.ResourceUtils;
 import org.codehaus.plexus.archiver.util.Streams;
 import org.codehaus.plexus.components.io.functions.SymlinkDestinationSupplier;
 import org.codehaus.plexus.components.io.resources.PlexusIoResource;
-import org.codehaus.plexus.util.FileUtils;
 
 import static org.codehaus.plexus.archiver.util.Streams.bufferedOutputStream;
 import static org.codehaus.plexus.archiver.util.Streams.fileOutputStream;
@@ -224,11 +226,11 @@ public abstract class AbstractZipArchiver extends AbstractArchiver {
         success = false;
 
         if (doUpdate) {
-            renamedFile = FileUtils.createTempFile("zip", ".tmp", zipFile.getParentFile());
+            renamedFile = unusedFile(zipFile.getParentFile());
             renamedFile.deleteOnExit();
 
             try {
-                FileUtils.rename(zipFile, renamedFile);
+                rename(zipFile, renamedFile);
             } catch (SecurityException e) {
                 getLogger().debug(e.toString());
                 throw new ArchiverException(
@@ -633,7 +635,7 @@ public abstract class AbstractZipArchiver extends AbstractArchiver {
 
         if (doUpdate && renamedFile != null) {
             try {
-                FileUtils.rename(renamedFile, zipFile);
+                rename(renamedFile, zipFile);
             } catch (IOException e) {
                 messageBuffer.append(" (and I couldn't rename the temporary file ");
                 messageBuffer.append(renamedFile.getName());
@@ -675,6 +677,22 @@ public abstract class AbstractZipArchiver extends AbstractArchiver {
         } catch (ExecutionException e) {
             throw new IOException("Execution exception", e.getCause());
         }
+    }
+
+    /** A name for a temporary file that does not exist yet; the file is not created. */
+    private static File unusedFile(File parentDir) {
+        String parent = parentDir != null ? parentDir.getPath() : System.getProperty("java.io.tmpdir");
+        File result;
+        do {
+            result = new File(
+                    parent, "zip" + Math.abs(ThreadLocalRandom.current().nextInt()) + ".tmp");
+        } while (result.exists());
+        return result;
+    }
+
+    /** Replaces {@code to}, copying across file systems if a plain rename is not possible. */
+    private static void rename(File from, File to) throws IOException {
+        Files.move(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
 
     @Override

@@ -61,6 +61,8 @@
       <version>1</version>
     </dependency>
     <!-- Plexus dependencies -->
+    <!-- Unused here, but the released plexus-io brings in an older version, so removing this would only
+         downgrade it for users. Drop it once a plexus-io without plexus-utils is released. -->
     <dependency>
       <groupId>org.codehaus.plexus</groupId>
       <artifactId>plexus-utils</artifactId>
