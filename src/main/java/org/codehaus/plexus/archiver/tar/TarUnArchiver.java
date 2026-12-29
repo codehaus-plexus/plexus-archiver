@@ -51,7 +51,6 @@ import org.codehaus.plexus.archiver.util.Streams;
 import org.codehaus.plexus.components.io.filemappers.FileMapper;
 
 import static org.codehaus.plexus.archiver.util.Streams.bufferedInputStream;
-import static org.codehaus.plexus.archiver.util.Streams.fileInputStream;
 
 /**
  * @author <a href="mailto:evenisse@codehaus.org">Emmanuel Venisse</a>
@@ -276,7 +275,7 @@ public class TarUnArchiver extends AbstractUnArchiver {
             /** Applies decompression when a cursor opens, without any preliminary scan. */
             @Override
             protected InputStream getInputStream(File file) throws IOException {
-                return decompress(compression, file, bufferedInputStream(fileInputStream(file)));
+                return decompress(compression, file, bufferedInputStream(super.getInputStream(file)));
             }
         };
     }

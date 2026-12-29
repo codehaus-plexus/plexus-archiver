@@ -14,6 +14,7 @@ import java.util.NoSuchElementException;
 import org.apache.commons.compress.archivers.ArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
+import org.apache.commons.io.IOUtils;
 import org.codehaus.plexus.archiver.ArchiveFile;
 import org.codehaus.plexus.archiver.util.Streams;
 
@@ -49,6 +50,9 @@ public class TarFile implements ArchiveFile, Closeable {
     private Cursor replayCursor;
     private TarEntryIndex index = new TarEntryIndex();
     private TarPayloads linkPayloads;
+
+    // A decompressor can reject its header before getInputStream returns the wrapper.
+    private InputStream openingStream;
 
     /** Creates an archive reader; streams are opened lazily. */
     public TarFile(File file) {
@@ -190,7 +194,8 @@ public class TarFile implements ArchiveFile, Closeable {
 
     /** Opens the source; compressed subclasses supply their decompression stream here. */
     protected InputStream getInputStream(File file) throws IOException {
-        return Streams.fileInputStream(file);
+        openingStream = Streams.fileInputStream(file);
+        return openingStream;
     }
 
     /** Owns one sequential decoder and records headers without consuming their payloads early. */
@@ -202,7 +207,14 @@ public class TarFile implements ArchiveFile, Closeable {
 
         /** Opens a decoder only when enumeration or a content lookup actually needs it. */
         private Cursor() throws IOException {
-            input = new TarArchiveInputStream(bufferedInputStream(getInputStream(file)), charset.name());
+            try {
+                input = new TarArchiveInputStream(bufferedInputStream(getInputStream(file)), charset.name());
+            } catch (IOException | RuntimeException | Error e) {
+                IOUtils.closeQuietlySuppress(openingStream, e);
+                throw e;
+            } finally {
+                openingStream = null;
+            }
         }
 
         /** Advances one header and reuses its canonical occurrence record across replay cursors. */

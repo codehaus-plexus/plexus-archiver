@@ -507,4 +507,22 @@ class TarStreamingTest {
         assertFalse(Files.exists(cached));
         assertFalse(Files.exists(cached.getParent()));
     }
+
+    /** A decompressor that rejects the archive header must not leave the archive open. */
+    @Test
+    void closesSourceWhenDecompressorFailsToOpen(@TempDir Path directory) throws Exception {
+        IOException failure = new IOException("invalid header");
+        InputStream[] source = new InputStream[1];
+        try (TarFile archive =
+                new TarFile(Files.createFile(directory.resolve("input.tar")).toFile()) {
+                    @Override
+                    protected InputStream getInputStream(File file) throws IOException {
+                        source[0] = super.getInputStream(file);
+                        throw failure;
+                    }
+                }) {
+            assertSame(failure, assertThrows(IOException.class, archive::getEntries));
+        }
+        assertThrows(IOException.class, source[0]::read);
+    }
 }
