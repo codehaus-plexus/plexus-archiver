@@ -164,17 +164,17 @@ public class ConcurrentJarCreator {
 
     public void writeTo(ZipArchiveOutputStream targetStream)
             throws IOException, ExecutionException, InterruptedException {
-        try {
-            metaInfDir.writeTo(targetStream);
-            manifest.writeTo(targetStream);
-            directories.writeTo(targetStream);
-            synchronousEntries.writeTo(targetStream);
-            parallelScatterZipCreator.writeTo(targetStream);
+        long startAt;
+        try (ZipArchiveOutputStream output = targetStream) {
+            metaInfDir.writeTo(output);
+            manifest.writeTo(output);
+            directories.writeTo(output);
+            synchronousEntries.writeTo(output);
+            parallelScatterZipCreator.writeTo(output);
+            startAt = System.currentTimeMillis();
         } finally {
             es.shutdown();
         }
-        long startAt = System.currentTimeMillis();
-        targetStream.close();
         zipCloseElapsed = System.currentTimeMillis() - startAt;
         metaInfDir.close();
         manifest.close();
