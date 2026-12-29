@@ -52,6 +52,7 @@ import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.commons.io.IOUtils;
 import org.codehaus.plexus.archiver.gzip.GZipUnArchiver;
 import org.codehaus.plexus.archiver.jar.JarUnArchiver;
+import org.codehaus.plexus.archiver.manager.ServiceLoaderArchiverManager;
 import org.codehaus.plexus.archiver.tar.TarUnArchiver;
 import org.codehaus.plexus.archiver.zip.ZipUnArchiver;
 import org.codehaus.plexus.components.io.filemappers.FileMapper;
@@ -416,6 +417,34 @@ class ExtractionPathTest {
                 assertThrows(ArchiverException.class, () -> extract(format, root, "parent/file", Kind.FILE, "content"));
         assertInstanceOf(NotDirectoryException.class, failure.getCause());
         assertEquals("original", readString(parent));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Format.class,
+            names = {"TAR", "ZIP"})
+    void createsMissingDestinationDirectory(Format format) throws Exception {
+        Path root = temp.resolve("missing/out");
+        extract(format, root, "nested/file", Kind.FILE, "content");
+        assertEquals("content", readString(root.resolve("nested/file")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"gzip", "bzip2", "snappy", "xz", "zst"})
+    void singleFileFormatsUseMissingDestinationAsFile(String format) throws Exception {
+        ServiceLoaderArchiverManager manager = new ServiceLoaderArchiverManager();
+        File archive = temp.resolve("source." + format).toFile();
+        Archiver archiver = manager.getArchiver(format);
+        archiver.setDestFile(archive);
+        archiver.addFile(writeString(temp.resolve("input"), "content").toFile(), "input");
+        archiver.createArchive();
+
+        Path output = temp.resolve("out");
+        UnArchiver extractor = manager.getUnArchiver(format);
+        extractor.setSourceFile(archive);
+        extractor.setDestDirectory(output.toFile());
+        extractor.extract();
+        assertEquals("content", readString(output));
     }
 
     /**
