@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
 
+import org.apache.commons.io.IOUtils;
 import org.codehaus.plexus.archiver.manager.ArchiverManager;
 import org.codehaus.plexus.archiver.manager.NoSuchArchiverException;
 import org.codehaus.plexus.archiver.manager.ServiceLoaderArchiverManager;
@@ -527,6 +528,7 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
 
                                     try {
                                         ioResourceIter = currentResourceCollection.resources.getResources();
+                                        addCloseable(ioResourceIter);
                                     } catch (final IOException e) {
                                         throw new ArchiverException(e.getMessage(), e);
                                     }
@@ -541,12 +543,6 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
                                 final PlexusIoResource resource = (PlexusIoResource) ioResourceIter.next();
                                 nextEntry = asArchiveEntry(currentResourceCollection, resource);
                             } else {
-                                // this will leak handles in the IO iterator if the iterator is not fully consumed.
-                                // alternately we'd have to make this method return a Closeable iterator back
-                                // to the client and ditch the whole issue onto the client.
-                                // this does not really make any sense either, might equally well change the
-                                // api into something that is not broken by design.
-                                addCloseable(ioResourceIter);
                                 ioResourceIter = null;
                             }
                         }
@@ -604,23 +600,6 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
                 return entry.getName().replace('\\', '/');
             }
         };
-    }
-
-    private static void closeIfCloseable(Object resource) throws IOException {
-        if (resource == null) {
-            return;
-        }
-        if (resource instanceof Closeable) {
-            ((Closeable) resource).close();
-        }
-    }
-
-    private static void closeQuietlyIfCloseable(Object resource) {
-        try {
-            closeIfCloseable(resource);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
     }
 
     /**
@@ -738,20 +717,27 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
         doAddResource(new AddedResourceCollection(collection, forcedFileMode, forcedDirectoryMode));
     }
 
+    /** Adds a collection that this archiver has opened and has to close. Callers close what they pass to addResources. */
+    private void addOwnedResources(PlexusIoResourceCollection collection) throws ArchiverException {
+        addCloseable(
+                collection instanceof PlexusIoProxyResourceCollection
+                        ? ((PlexusIoProxyResourceCollection) collection).getSrc()
+                        : collection);
+        addResources(collection);
+    }
+
     private void doAddResource(Object item) {
         resources.add(item);
     }
 
     @Override
     public void addArchivedFileSet(final ArchivedFileSet fileSet) throws ArchiverException {
-        final PlexusIoResourceCollection resourceCollection = asResourceCollection(fileSet, null);
-        addResources(resourceCollection);
+        addOwnedResources(asResourceCollection(fileSet, null));
     }
 
     @Override
     public void addArchivedFileSet(final ArchivedFileSet fileSet, Charset charset) throws ArchiverException {
-        final PlexusIoResourceCollection resourceCollection = asResourceCollection(fileSet, charset);
-        addResources(resourceCollection);
+        addOwnedResources(asResourceCollection(fileSet, charset));
     }
 
     /**
@@ -976,25 +962,15 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
         }
     }
 
-    private void closeIterators() {
-        for (Closeable closeable : closeables) {
-            closeQuietlyIfCloseable(closeable);
-        }
-    }
-
     protected abstract void close() throws IOException;
 
     protected void cleanUp() throws IOException {
-        closeIterators();
-
-        for (Object resource : resources) {
-            if (resource instanceof PlexusIoProxyResourceCollection) {
-                resource = ((PlexusIoProxyResourceCollection) resource).getSrc();
-            }
-
-            closeIfCloseable(resource);
+        try {
+            IOUtils.close(closeables.toArray(new Closeable[0]));
+        } finally {
+            closeables.clear();
+            resources.clear();
         }
-        resources.clear();
     }
 
     protected abstract void execute() throws ArchiverException, IOException;
