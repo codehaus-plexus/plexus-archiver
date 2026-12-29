@@ -227,11 +227,12 @@ public abstract class AbstractZipArchiver extends AbstractArchiver {
         success = false;
 
         if (doUpdate && !skipWriting) {
-            renamedFile = unusedFile(zipFile.getParentFile());
-            renamedFile.deleteOnExit();
+            File backup = unusedFile(zipFile.getParentFile());
+            backup.deleteOnExit();
 
             try {
-                rename(zipFile, renamedFile);
+                rename(zipFile, backup);
+                renamedFile = backup;
             } catch (SecurityException e) {
                 getLogger().debug(e.toString());
                 throw new ArchiverException(
@@ -574,6 +575,13 @@ public abstract class AbstractZipArchiver extends AbstractArchiver {
      */
     @Override
     protected void cleanUp() throws IOException {
+        // AbstractArchiver calls revert() for IOExceptions only. A failed hook can leave a backup here.
+        if (!success && renamedFile != null) {
+            StringBuffer message = new StringBuffer();
+            if (!revert(message)) {
+                getLogger().warn("Could not restore " + zipFile + message);
+            }
+        }
         super.cleanUp();
         addedDirs.clear();
         entries.clear();
@@ -633,6 +641,7 @@ public abstract class AbstractZipArchiver extends AbstractArchiver {
                 messageBuffer.append(renamedFile.getName());
                 messageBuffer.append(" back)");
             }
+            renamedFile = null;
         }
 
         return messageBuffer.length() == initLength;
@@ -670,9 +679,14 @@ public abstract class AbstractZipArchiver extends AbstractArchiver {
             }
 
         } catch (InterruptedException e) {
-            throw new IOException("InterruptedException exception", e.getCause());
+            if (success) {
+                throw new IOException("InterruptedException exception", e.getCause());
+            }
+            Thread.currentThread().interrupt();
         } catch (ExecutionException e) {
-            throw new IOException("Execution exception", e.getCause());
+            if (success) {
+                throw new IOException("Execution exception", e.getCause());
+            }
         }
     }
 
