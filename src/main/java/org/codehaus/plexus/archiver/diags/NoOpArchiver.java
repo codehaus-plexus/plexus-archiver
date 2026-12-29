@@ -15,8 +15,6 @@
  */
 package org.codehaus.plexus.archiver.diags;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -44,7 +42,7 @@ public class NoOpArchiver implements Archiver {
     public void createArchive() throws ArchiverException, IOException {}
 
     @Override
-    public void addFileSet(@Nonnull FileSet fileSet) throws ArchiverException {}
+    public void addFileSet(FileSet fileSet) throws ArchiverException {}
 
     @Override
     public void addSymlink(String symlinkName, String symlinkDestination) throws ArchiverException {}
@@ -53,11 +51,10 @@ public class NoOpArchiver implements Archiver {
     public void addSymlink(String symlinkName, int permissions, String symlinkDestination) throws ArchiverException {}
 
     @Override
-    public void addFile(@Nonnull File inputFile, @Nonnull String destFileName) throws ArchiverException {}
+    public void addFile(File inputFile, String destFileName) throws ArchiverException {}
 
     @Override
-    public void addFile(@Nonnull File inputFile, @Nonnull String destFileName, int permissions)
-            throws ArchiverException {}
+    public void addFile(File inputFile, String destFileName, int permissions) throws ArchiverException {}
 
     @Override
     public void addArchivedFileSet(ArchivedFileSet fileSet) throws ArchiverException {}
@@ -132,7 +129,6 @@ public class NoOpArchiver implements Archiver {
     @Override
     public void setDotFileDirectory(File dotFileDirectory) {}
 
-    @Nonnull
     @Override
     public ResourceIterator getResources() throws ArchiverException {
         return new ResourceIterator() {

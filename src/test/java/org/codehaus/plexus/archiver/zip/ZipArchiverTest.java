@@ -23,8 +23,6 @@
  */
 package org.codehaus.plexus.archiver.zip;
 
-import javax.annotation.Nonnull;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -373,9 +371,7 @@ class ZipArchiverTest extends BasePlexusArchiverTest {
         final ZipArchiver zipArchiver = getZipArchiver(zipFIle);
         InputStreamTransformer is = new InputStreamTransformer() {
 
-            @Nonnull
-            public InputStream transform(@Nonnull PlexusIoResource resource, @Nonnull InputStream inputStream)
-                    throws IOException {
+            public InputStream transform(PlexusIoResource resource, InputStream inputStream) throws IOException {
                 return BoundedInputStream.builder()
                         .setInputStream(inputStream)
                         .setMaxCount(3)
@@ -405,10 +401,8 @@ class ZipArchiverTest extends BasePlexusArchiverTest {
     void createArchiveWithStreamTransformer() throws Exception {
         InputStreamTransformer is = new InputStreamTransformer() {
 
-            @Nonnull
             @Override
-            public InputStream transform(@Nonnull PlexusIoResource resource, @Nonnull InputStream inputStream)
-                    throws IOException {
+            public InputStream transform(PlexusIoResource resource, InputStream inputStream) throws IOException {
                 return BoundedInputStream.builder()
                         .setInputStream(inputStream)
                         .setBufferSizeMax(3)

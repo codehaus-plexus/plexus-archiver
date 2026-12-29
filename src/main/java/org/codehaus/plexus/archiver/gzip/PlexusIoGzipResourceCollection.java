@@ -1,6 +1,5 @@
 package org.codehaus.plexus.archiver.gzip;
 
-import javax.annotation.Nonnull;
 import javax.inject.Named;
 
 import java.io.File;
@@ -27,7 +26,6 @@ public class PlexusIoGzipResourceCollection extends PlexusIoCompressedFileResour
         return ".gz";
     }
 
-    @Nonnull
     @Override
     protected InputStream getInputStream(File file) throws IOException {
         return bufferedInputStream(new GZIPInputStream(fileInputStream(file)));

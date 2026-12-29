@@ -15,8 +15,6 @@
  */
 package org.codehaus.plexus.archiver.diags;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -46,7 +44,7 @@ public class DelgatingArchiver implements Archiver {
     }
 
     @Override
-    public void addFileSet(@Nonnull FileSet fileSet) throws ArchiverException {
+    public void addFileSet(FileSet fileSet) throws ArchiverException {
         target.addFileSet(fileSet);
     }
 
@@ -61,13 +59,12 @@ public class DelgatingArchiver implements Archiver {
     }
 
     @Override
-    public void addFile(@Nonnull File inputFile, @Nonnull String destFileName) throws ArchiverException {
+    public void addFile(File inputFile, String destFileName) throws ArchiverException {
         target.addFile(inputFile, destFileName);
     }
 
     @Override
-    public void addFile(@Nonnull File inputFile, @Nonnull String destFileName, int permissions)
-            throws ArchiverException {
+    public void addFile(File inputFile, String destFileName, int permissions) throws ArchiverException {
         target.addFile(inputFile, destFileName, permissions);
     }
 
@@ -166,7 +163,6 @@ public class DelgatingArchiver implements Archiver {
         target.setDotFileDirectory(dotFileDirectory);
     }
 
-    @Nonnull
     @Override
     public ResourceIterator getResources() throws ArchiverException {
         return target.getResources();

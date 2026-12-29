@@ -1,7 +1,5 @@
 package org.codehaus.plexus.archiver.bzip2;
 
-import javax.annotation.Nonnull;
-import javax.annotation.WillNotClose;
 import javax.inject.Named;
 
 import java.io.File;
@@ -22,9 +20,8 @@ import static org.codehaus.plexus.archiver.util.Streams.fileInputStream;
 @Named("bzip2")
 public class PlexusIoBzip2ResourceCollection extends PlexusIoCompressedFileResourceCollection {
 
-    @Nonnull
     @Override
-    protected @WillNotClose InputStream getInputStream(File file) throws IOException {
+    protected InputStream getInputStream(File file) throws IOException {
         return BZip2UnArchiver.getBZip2InputStream(fileInputStream(file));
     }
 

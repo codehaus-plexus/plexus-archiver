@@ -13,7 +13,6 @@
  */
 package org.codehaus.plexus.archiver.filters;
 
-import javax.annotation.Nonnull;
 import javax.inject.Named;
 import javax.inject.Singleton;
 
@@ -40,7 +39,7 @@ public class JarSecurityFileSelector implements FileSelector {
     };
 
     @Override
-    public boolean isSelected(@Nonnull FileInfo fileInfo) throws IOException {
+    public boolean isSelected(FileInfo fileInfo) throws IOException {
         return !isSecurityFile(fileInfo.getName());
     }
 

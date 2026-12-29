@@ -16,7 +16,6 @@
  */
 package org.codehaus.plexus.archiver.bzip2;
 
-import javax.annotation.Nonnull;
 import javax.inject.Named;
 
 import java.io.File;
@@ -61,7 +60,7 @@ public class BZip2UnArchiver extends AbstractUnArchiver {
         }
     }
 
-    public static @Nonnull BZip2CompressorInputStream getBZip2InputStream(InputStream bis) throws ArchiverException {
+    public static BZip2CompressorInputStream getBZip2InputStream(InputStream bis) throws ArchiverException {
         try {
             // Note that bis must be buffered for performance. Does not need buffering around BZip2CompressorInputStream
             return new BZip2CompressorInputStream(bis);

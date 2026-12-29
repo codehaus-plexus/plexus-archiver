@@ -16,8 +16,6 @@
  */
 package org.codehaus.plexus.archiver.manager;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.util.Collection;
 
@@ -29,68 +27,55 @@ import org.codehaus.plexus.components.io.resources.PlexusIoResourceCollection;
  * @author dantran
  */
 public interface ArchiverManager {
-    @Nonnull
-    Archiver getArchiver(@Nonnull String archiverName) throws NoSuchArchiverException;
+    Archiver getArchiver(String archiverName) throws NoSuchArchiverException;
 
     /**
      * Returns a factory for the named archive format.
      *
      * @since 5.0.0
      */
-    @Nonnull
-    ArchiverFactory getArchiverFactory(@Nonnull String archiverName) throws NoSuchArchiverException;
+    ArchiverFactory getArchiverFactory(String archiverName) throws NoSuchArchiverException;
 
-    @Nonnull
-    Archiver getArchiver(@Nonnull File file) throws NoSuchArchiverException;
+    Archiver getArchiver(File file) throws NoSuchArchiverException;
 
     /**
      * Returns an archiver factory selected from the file extension.
      *
      * @since 5.0.0
      */
-    @Nonnull
-    ArchiverFactory getArchiverFactory(@Nonnull File file) throws NoSuchArchiverException;
+    ArchiverFactory getArchiverFactory(File file) throws NoSuchArchiverException;
 
-    @Nonnull
     Collection<String> getAvailableArchivers();
 
-    @Nonnull
-    UnArchiver getUnArchiver(@Nonnull String unArchiverName) throws NoSuchArchiverException;
+    UnArchiver getUnArchiver(String unArchiverName) throws NoSuchArchiverException;
 
     /**
      * Returns a factory for the named archive extraction format.
      *
      * @since 5.0.0
      */
-    @Nonnull
-    UnArchiverFactory getUnArchiverFactory(@Nonnull String unArchiverName) throws NoSuchArchiverException;
+    UnArchiverFactory getUnArchiverFactory(String unArchiverName) throws NoSuchArchiverException;
 
-    @Nonnull
-    UnArchiver getUnArchiver(@Nonnull File file) throws NoSuchArchiverException;
+    UnArchiver getUnArchiver(File file) throws NoSuchArchiverException;
 
     /**
      * Returns an unarchiver factory selected from the file extension.
      *
      * @since 5.0.0
      */
-    @Nonnull
-    UnArchiverFactory getUnArchiverFactory(@Nonnull File file) throws NoSuchArchiverException;
+    UnArchiverFactory getUnArchiverFactory(File file) throws NoSuchArchiverException;
 
-    @Nonnull
     Collection<String> getAvailableUnArchivers();
 
-    @Nonnull
-    PlexusIoResourceCollection getResourceCollection(@Nonnull File file) throws NoSuchArchiverException;
+    PlexusIoResourceCollection getResourceCollection(File file) throws NoSuchArchiverException;
 
     /**
      * Returns a resource collection factory selected from the file extension.
      *
      * @since 5.0.0
      */
-    @Nonnull
-    PlexusIoResourceCollectionFactory getResourceCollectionFactory(@Nonnull File file) throws NoSuchArchiverException;
+    PlexusIoResourceCollectionFactory getResourceCollectionFactory(File file) throws NoSuchArchiverException;
 
-    @Nonnull
     PlexusIoResourceCollection getResourceCollection(String unArchiverName) throws NoSuchArchiverException;
 
     /**
@@ -98,10 +83,8 @@ public interface ArchiverManager {
      *
      * @since 5.0.0
      */
-    @Nonnull
     PlexusIoResourceCollectionFactory getResourceCollectionFactory(String resourceCollectionName)
             throws NoSuchArchiverException;
 
-    @Nonnull
     Collection<String> getAvailableResourceCollections();
 }

@@ -15,8 +15,6 @@
  */
 package org.codehaus.plexus.archiver.resources;
 
-import javax.annotation.Nonnull;
-
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -50,7 +48,6 @@ public class PlexusIoVirtualFileResource extends AbstractPlexusIoResource implem
         return file;
     }
 
-    @Nonnull
     @Override
     public InputStream getContents() throws IOException {
         throw new UnsupportedOperationException("We're not really sure we can do this");
