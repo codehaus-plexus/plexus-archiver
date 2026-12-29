@@ -375,6 +375,16 @@ class ExtractionPathTest {
     @EnumSource(
             value = Format.class,
             names = {"TAR", "ZIP"})
+    void rejectsFileAsDestinationDirectory(Format format) throws Exception {
+        Path output = writeString(temp.resolve("output"), "original");
+        assertThrows(ArchiverException.class, () -> extractMember(format, output, "entry", Kind.FILE, "content"));
+        assertEquals("original", readString(output));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Format.class,
+            names = {"TAR", "ZIP"})
     void createsMissingDestinationDirectory(Format format) throws Exception {
         Path root = temp.resolve("missing/out");
         extractMember(format, root, "nested/file", Kind.FILE, "content");
