@@ -370,7 +370,10 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             throw new ArchiverException("Cannot extract entry '" + archiveName + "': destination '" + entryName
                     + "' is symbolic link '" + destination + "'");
         }
-        if (finalSymlink && !symlink && !isOverwrite()) {
+        if (finalSymlink && !isOverwrite()) {
+            if (symlink) {
+                return;
+            }
             throw new ArchiverException("Entry is outside of the target directory (" + entryName + ")");
         }
         if (use == PathUse.OTHER_ENTRY && destination.equals(resolveExtractionRoot(dir))) {
