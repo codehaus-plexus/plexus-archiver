@@ -29,7 +29,7 @@ public class TarResource extends AbstractPlexusIoResource
         super(
                 entry.getName(),
                 getLastModifiedTime(entry),
-                entry.isDirectory() ? PlexusIoResource.UNKNOWN_RESOURCE_SIZE : entry.getSize(),
+                entry.isDirectory() ? PlexusIoResource.UNKNOWN_RESOURCE_SIZE : entry.getRealSize(),
                 !entry.isDirectory(),
                 entry.isDirectory(),
                 true);

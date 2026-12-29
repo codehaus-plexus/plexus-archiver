@@ -6,6 +6,8 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.Enumeration;
 import java.util.NoSuchElementException;
 
@@ -42,6 +44,7 @@ import static org.codehaus.plexus.archiver.util.Streams.bufferedInputStream;
  */
 public class TarFile implements ArchiveFile, Closeable {
     private final File file;
+    private final Charset charset;
     private Cursor enumerationCursor;
     private Cursor replayCursor;
     private TarEntryIndex index = new TarEntryIndex();
@@ -49,7 +52,13 @@ public class TarFile implements ArchiveFile, Closeable {
 
     /** Creates an archive reader; streams are opened lazily. */
     public TarFile(File file) {
+        this(file, StandardCharsets.UTF_8);
+    }
+
+    /** Use the same header encoding for enumeration and replay. */
+    TarFile(File file, Charset charset) {
         this.file = file;
+        this.charset = charset;
     }
 
     /**
@@ -193,7 +202,7 @@ public class TarFile implements ArchiveFile, Closeable {
 
         /** Opens a decoder only when enumeration or a content lookup actually needs it. */
         private Cursor() throws IOException {
-            input = new TarArchiveInputStream(bufferedInputStream(getInputStream(file)), "UTF8");
+            input = new TarArchiveInputStream(bufferedInputStream(getInputStream(file)), charset.name());
         }
 
         /** Advances one header and reuses its canonical occurrence record across replay cursors. */
