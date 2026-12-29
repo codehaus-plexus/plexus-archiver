@@ -240,16 +240,14 @@ configured root path and for absolute mapped paths that start at that root. The
 extractor also checks intermediate symbolic links before parent components in
 member paths.
 
-The extractor accepts symbolic-link members when the setting is `true` or
-`false`, preserving their target text and creating them only if the destination
-does not already exist. It does not change the target's permissions or timestamps.
-Regular-file, directory, and hard-link entries reject a symbolic link at their
-destination's last component, including a dangling link. Hard-link targets must
-also be regular files, rather than symbolic links. Both traversal settings check
-physical containment before creating directories or writing files. The checks
-use the file system paths that the extractor finds as it reads each member. An
-archive scan, a second read, and temporary storage of file contents are not
-necessary for these checks.
+With either setting, a hard-link entry rejects a final symbolic link at its
+destination, including a dangling link. The hard-link target must be a regular
+file. For regular files, directories and symbolic-link entries, see
+[Extraction paths and symbolic links](./extraction-paths.html).
+
+Both traversal settings check physical containment before creating directories
+or writing files. The extractor checks paths as it reads each member without
+scanning the archive first or storing its contents.
 
 ## Archived file sets and content access
 
