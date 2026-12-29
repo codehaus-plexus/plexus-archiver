@@ -273,12 +273,13 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             if (destDirectory != null) {
                 Path root = resolveExtractionRoot(destDirectory);
                 // Single-file decompressors use a missing destination as their output file.
-                if ((this instanceof TarUnArchiver || this instanceof AbstractZipUnArchiver)
-                        && Files.notExists(root, LinkOption.NOFOLLOW_LINKS)) {
-                    Files.createDirectories(root);
-                } else if (!Files.isDirectory(root)) {
-                    destFile = destDirectory;
-                    destDirectory = null;
+                if (!Files.isDirectory(root)) {
+                    if (this instanceof TarUnArchiver || this instanceof AbstractZipUnArchiver) {
+                        Files.createDirectories(root);
+                    } else {
+                        destFile = destDirectory;
+                        destDirectory = null;
+                    }
                 }
             }
 
