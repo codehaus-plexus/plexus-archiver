@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 import org.codehaus.plexus.archiver.util.Streams;
+import org.codehaus.plexus.archivers.internal.OptionalCompressors;
 import org.codehaus.plexus.components.io.attributes.FileAttributes;
 import org.codehaus.plexus.components.io.attributes.PlexusIoResourceAttributes;
 import org.codehaus.plexus.components.io.resources.PlexusIoCompressedFileResourceCollection;
@@ -45,6 +46,7 @@ public class PlexusIoZstdResourceCollection extends PlexusIoCompressedFileResour
 
     @Override
     protected InputStream getInputStream(File file) throws IOException {
+        OptionalCompressors.requireZstd();
         return ZstdUnArchiver.getZstdInputStream(Streams.fileInputStream(file));
     }
 }

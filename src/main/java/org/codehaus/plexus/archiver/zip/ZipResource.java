@@ -77,6 +77,7 @@ public class ZipResource extends AbstractPlexusIoResource implements ResourceAtt
     @Nonnull
     @Override
     public InputStream getContents() throws IOException {
+        AbstractZipUnArchiver.requireDecompressor(entry);
         final InputStream inputStream = zipFile.getInputStream(entry);
         return new ClosingInputStream(streamTransformer.transform(this, inputStream), inputStream);
     }

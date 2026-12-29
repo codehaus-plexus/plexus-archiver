@@ -24,6 +24,8 @@ Actively maintained. This is one of the most widely used artifacts in the Maven 
 </dependency>
 ```
 
+The `xz` and `zstd` formats need [an extra dependency](src/site/markdown/migration.md#the-xz-and-zstd-libraries-are-optional-dependencies) on the `5.x` line.
+
 The `4.x` line, still maintained, for Java 8:
 
 ```xml

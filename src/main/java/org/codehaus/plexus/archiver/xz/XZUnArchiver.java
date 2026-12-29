@@ -25,6 +25,7 @@ import java.io.InputStream;
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream;
 import org.codehaus.plexus.archiver.AbstractUnArchiver;
 import org.codehaus.plexus.archiver.ArchiverException;
+import org.codehaus.plexus.archivers.internal.OptionalCompressors;
 
 import static org.codehaus.plexus.archiver.util.Streams.bufferedInputStream;
 import static org.codehaus.plexus.archiver.util.Streams.bufferedOutputStream;
@@ -54,6 +55,8 @@ public class XZUnArchiver extends AbstractUnArchiver {
                     .info("Expanding " + getSourceFile().getAbsolutePath() + " to "
                             + getDestFile().getAbsolutePath());
 
+            // before the source is opened, so that nothing is left open
+            OptionalCompressors.requireXz();
             copyFully(
                     getXZInputStream(bufferedInputStream(fileInputStream(getSourceFile(), OPERATION_XZ))),
                     bufferedOutputStream(fileOutputStream(getDestFile(), OPERATION_XZ)),
@@ -62,6 +65,7 @@ public class XZUnArchiver extends AbstractUnArchiver {
     }
 
     public static @Nonnull XZCompressorInputStream getXZInputStream(InputStream in) throws ArchiverException {
+        OptionalCompressors.requireXz();
         try {
             return new XZCompressorInputStream(in);
         } catch (IOException ioe) {

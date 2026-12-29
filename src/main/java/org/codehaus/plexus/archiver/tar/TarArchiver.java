@@ -44,6 +44,7 @@ import org.codehaus.plexus.archiver.ResourceIterator;
 import org.codehaus.plexus.archiver.exceptions.EmptyArchiveException;
 import org.codehaus.plexus.archiver.util.ResourceUtils;
 import org.codehaus.plexus.archiver.util.Streams;
+import org.codehaus.plexus.archivers.internal.OptionalCompressors;
 import org.codehaus.plexus.components.io.attributes.PlexusIoResourceAttributes;
 import org.codehaus.plexus.components.io.functions.HardLinkIdentitySupplier;
 import org.codehaus.plexus.components.io.functions.SymlinkDestinationSupplier;
@@ -151,6 +152,13 @@ public class TarArchiver extends AbstractArchiver {
         }
         if (tarFile.exists() && !tarFile.canWrite()) {
             throw new ArchiverException(tarFile + " is read-only.");
+        }
+
+        // before the destination is created, so that a missing library leaves no empty file behind
+        if (compression == TarCompressionMethod.xz) {
+            OptionalCompressors.requireXz();
+        } else if (compression == TarCompressionMethod.zstd) {
+            OptionalCompressors.requireZstd();
         }
 
         getLogger().info("Building tar: " + tarFile.getAbsolutePath());

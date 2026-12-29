@@ -91,12 +91,14 @@
       <artifactId>xz</artifactId>
       <version>1.13</version>
       <scope>runtime</scope>
+      <optional>true</optional>
     </dependency>
     <dependency>
       <groupId>com.github.luben</groupId>
       <artifactId>zstd-jni</artifactId>
       <version>1.5.7-15</version>
       <scope>runtime</scope>
+      <optional>true</optional>
     </dependency>
     <dependency>
       <groupId>com.google.code.findbugs</groupId>
@@ -153,6 +155,31 @@
 
   <build>
     <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <executions>
+          <!-- The optional compression libraries have to be really absent here. -->
+          <execution>
+            <id>without-optional-compressors</id>
+            <goals>
+              <goal>test</goal>
+            </goals>
+            <configuration>
+              <classpathDependencyExcludes>
+                <classpathDependencyExclude>org.tukaani:xz</classpathDependencyExclude>
+                <classpathDependencyExclude>com.github.luben:zstd-jni</classpathDependencyExclude>
+              </classpathDependencyExcludes>
+              <groups>without-optional-compressors</groups>
+              <!-- so that -Dtest can name a test that runs only in default-test -->
+              <failIfNoSpecifiedTests>false</failIfNoSpecifiedTests>
+              <systemPropertyVariables>
+                <withoutOptionalCompressors>true</withoutOptionalCompressors>
+              </systemPropertyVariables>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-jar-plugin</artifactId>

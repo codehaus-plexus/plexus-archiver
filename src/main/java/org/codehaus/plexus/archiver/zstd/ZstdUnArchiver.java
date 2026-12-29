@@ -25,6 +25,7 @@ import java.io.InputStream;
 import org.apache.commons.compress.compressors.zstandard.ZstdCompressorInputStream;
 import org.codehaus.plexus.archiver.AbstractUnArchiver;
 import org.codehaus.plexus.archiver.ArchiverException;
+import org.codehaus.plexus.archivers.internal.OptionalCompressors;
 
 import static org.codehaus.plexus.archiver.util.Streams.bufferedInputStream;
 import static org.codehaus.plexus.archiver.util.Streams.bufferedOutputStream;
@@ -53,6 +54,8 @@ public class ZstdUnArchiver extends AbstractUnArchiver {
                     .info("Expanding " + getSourceFile().getAbsolutePath() + " to "
                             + getDestFile().getAbsolutePath());
 
+            // before the source is opened, so that nothing is left open
+            OptionalCompressors.requireZstd();
             copyFully(
                     getZstdInputStream(bufferedInputStream(fileInputStream(getSourceFile(), OPERATION_ZSTD))),
                     bufferedOutputStream(fileOutputStream(getDestFile(), OPERATION_ZSTD)),
@@ -61,6 +64,7 @@ public class ZstdUnArchiver extends AbstractUnArchiver {
     }
 
     public static @Nonnull ZstdCompressorInputStream getZstdInputStream(InputStream in) throws ArchiverException {
+        OptionalCompressors.requireZstd();
         try {
             return new ZstdCompressorInputStream(in);
         } catch (IOException ioe) {

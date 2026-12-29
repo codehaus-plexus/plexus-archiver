@@ -37,6 +37,9 @@ import java.util.Set;
 import org.codehaus.plexus.archiver.manager.ArchiverManager;
 import org.codehaus.plexus.archiver.manager.NoSuchArchiverException;
 import org.codehaus.plexus.archiver.manager.ServiceLoaderArchiverManager;
+import org.codehaus.plexus.archiver.tar.PlexusIoTarXZFileResourceCollection;
+import org.codehaus.plexus.archiver.tar.PlexusIoTarZstdFileResourceCollection;
+import org.codehaus.plexus.archivers.internal.OptionalCompressors;
 import org.codehaus.plexus.components.io.attributes.PlexusIoResourceAttributeUtils;
 import org.codehaus.plexus.components.io.attributes.PlexusIoResourceAttributes;
 import org.codehaus.plexus.components.io.attributes.SimpleResourceAttributes;
@@ -602,6 +605,13 @@ public abstract class AbstractArchiver implements Archiver, FinalizerEnabled {
         } catch (final NoSuchArchiverException e) {
             throw new ArchiverException(
                     "Error adding archived file-set. PlexusIoResourceCollection not found for: " + archiveFile, e);
+        }
+
+        // before the archive is created, because a later failure has already overwritten an existing destination
+        if (resources instanceof PlexusIoTarXZFileResourceCollection) {
+            OptionalCompressors.requireXz();
+        } else if (resources instanceof PlexusIoTarZstdFileResourceCollection) {
+            OptionalCompressors.requireZstd();
         }
 
         if (resources instanceof EncodingSupported) {

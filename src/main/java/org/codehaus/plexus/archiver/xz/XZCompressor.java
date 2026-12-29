@@ -20,6 +20,7 @@ import java.io.IOException;
 import org.apache.commons.compress.compressors.xz.XZCompressorOutputStream;
 import org.codehaus.plexus.archiver.ArchiverException;
 import org.codehaus.plexus.archiver.util.Compressor;
+import org.codehaus.plexus.archivers.internal.OptionalCompressors;
 
 import static org.codehaus.plexus.archiver.util.Streams.bufferedOutputStream;
 import static org.codehaus.plexus.archiver.util.Streams.fileOutputStream;
@@ -36,6 +37,7 @@ public class XZCompressor extends Compressor {
 
     @Override
     public void compress() throws ArchiverException {
+        OptionalCompressors.requireXz();
         try {
             xzOut = new XZCompressorOutputStream(bufferedOutputStream(fileOutputStream(getDestFile())));
             compress(getSource(), xzOut);

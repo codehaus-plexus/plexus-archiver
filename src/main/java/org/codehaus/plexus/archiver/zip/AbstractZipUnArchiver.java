@@ -27,9 +27,11 @@ import java.util.Enumeration;
 
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.apache.commons.compress.archivers.zip.ZipMethod;
 import org.apache.commons.io.input.BoundedInputStream;
 import org.codehaus.plexus.archiver.AbstractUnArchiver;
 import org.codehaus.plexus.archiver.ArchiverException;
+import org.codehaus.plexus.archivers.internal.OptionalCompressors;
 import org.codehaus.plexus.components.io.resources.PlexusIoResource;
 
 /**
@@ -110,6 +112,7 @@ public abstract class AbstractZipUnArchiver extends AbstractUnArchiver {
         @Nonnull
         @Override
         public InputStream getContents() throws IOException {
+            requireDecompressor(zipEntry);
             return zipFile.getInputStream(zipEntry);
         }
 
@@ -168,6 +171,7 @@ public abstract class AbstractZipUnArchiver extends AbstractUnArchiver {
                 }
 
                 if (ze.getName().startsWith(path)) {
+                    requireDecompressor(ze);
                     try (InputStream in = zipFile.getInputStream(ze)) {
                         BoundedInputStream bis = BoundedInputStream.builder()
                                 .setInputStream(in)
@@ -199,6 +203,16 @@ public abstract class AbstractZipUnArchiver extends AbstractUnArchiver {
         } catch (final IOException ioe) {
             throw new ArchiverException(
                     "Error while expanding " + getSourceFile().getAbsolutePath(), ioe);
+        }
+    }
+
+    /** Commons Compress decodes xz and zstd entries with libraries that are optional dependencies. */
+    static void requireDecompressor(ZipArchiveEntry entry) throws ArchiverException {
+        int method = entry.getMethod();
+        if (method == ZipMethod.XZ.getCode()) {
+            OptionalCompressors.requireXz();
+        } else if (method == ZipMethod.ZSTD.getCode() || method == ZipMethod.ZSTD_DEPRECATED.getCode()) {
+            OptionalCompressors.requireZstd();
         }
     }
 }

@@ -21,6 +21,7 @@ import java.io.IOException;
 import org.apache.commons.compress.compressors.zstandard.ZstdCompressorOutputStream;
 import org.codehaus.plexus.archiver.ArchiverException;
 import org.codehaus.plexus.archiver.util.Compressor;
+import org.codehaus.plexus.archivers.internal.OptionalCompressors;
 
 import static org.codehaus.plexus.archiver.util.Streams.bufferedOutputStream;
 import static org.codehaus.plexus.archiver.util.Streams.fileOutputStream;
@@ -42,6 +43,7 @@ public class ZstdCompressor extends Compressor {
 
     @Override
     public void compress() throws ArchiverException {
+        OptionalCompressors.requireZstd();
         try {
             BufferedOutputStream outStream = bufferedOutputStream(fileOutputStream(getDestFile()));
             ZstdCompressorOutputStream.Builder zstdOutBuilder = ZstdCompressorOutputStream.builder();

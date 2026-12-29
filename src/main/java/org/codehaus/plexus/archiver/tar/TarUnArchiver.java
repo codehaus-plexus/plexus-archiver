@@ -48,6 +48,7 @@ import org.codehaus.plexus.archiver.AbstractUnArchiver;
 import org.codehaus.plexus.archiver.ArchiverException;
 import org.codehaus.plexus.archiver.HardLinkFailureMode;
 import org.codehaus.plexus.archiver.util.Streams;
+import org.codehaus.plexus.archivers.internal.OptionalCompressors;
 import org.codehaus.plexus.components.io.filemappers.FileMapper;
 
 import static org.codehaus.plexus.archiver.util.Streams.bufferedInputStream;
@@ -502,8 +503,10 @@ public class TarUnArchiver extends AbstractUnArchiver {
         } else if (compression == UntarCompressionMethod.SNAPPY) {
             return new FramedSnappyCompressorInputStream(istream);
         } else if (compression == UntarCompressionMethod.XZ) {
+            OptionalCompressors.requireXz();
             return new XZCompressorInputStream(istream);
         } else if (compression == UntarCompressionMethod.ZSTD) {
+            OptionalCompressors.requireZstd();
             return new ZstdCompressorInputStream(istream);
         }
         return istream;

@@ -213,3 +213,34 @@ Stack<String> dirs = addedDirs.asStringStack(entry);
 // After
 Deque<String> dirs = addedDirs.asStringDeque(entry);
 ```
+
+---
+
+### The xz and zstd libraries are optional dependencies
+
+`org.tukaani:xz` and `com.github.luben:zstd-jni` no longer come in transitively. An application that creates or
+reads `xz`, `tar.xz`, `txz`, or ZIP entries compressed with xz, or `zst`, `tar.zst`, `tzst`, or ZIP entries
+compressed with zstd, must declare the matching library itself:
+
+```xml
+<dependency>
+  <groupId>org.tukaani</groupId>
+  <artifactId>xz</artifactId>
+  <version>${xz.version}</version>
+  <scope>runtime</scope>
+</dependency>
+```
+
+```xml
+<dependency>
+  <groupId>com.github.luben</groupId>
+  <artifactId>zstd-jni</artifactId>
+  <version>${zstd-jni.version}</version>
+  <scope>runtime</scope>
+</dependency>
+```
+
+A project that uses these formats through a Maven plugin adds the library to the `<dependencies>` of that plugin.
+
+Without the library, these formats throw an `ArchiverException` that names the missing artifact. All other
+formats work without either library.
