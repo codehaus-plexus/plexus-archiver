@@ -46,8 +46,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.codehaus.plexus.archiver.tar.TarUnArchiver;
 import org.codehaus.plexus.archiver.util.ArchiveEntryUtils;
 import org.codehaus.plexus.archiver.util.DeferredSymlinks;
+import org.codehaus.plexus.archiver.zip.AbstractZipUnArchiver;
 import org.codehaus.plexus.components.io.attributes.SymlinkUtils;
 import org.codehaus.plexus.components.io.filemappers.FileMapper;
 import org.codehaus.plexus.components.io.fileselectors.FileSelector;
@@ -268,9 +270,16 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
 
         try {
             // Use the same link/.. semantics for classification and extraction, retaining the configured spelling.
-            if (destDirectory != null && !Files.isDirectory(resolveExtractionRoot(destDirectory))) {
-                destFile = destDirectory;
-                destDirectory = null;
+            if (destDirectory != null) {
+                Path root = resolveExtractionRoot(destDirectory);
+                // Single-file decompressors use a missing destination as their output file.
+                if ((this instanceof TarUnArchiver || this instanceof AbstractZipUnArchiver)
+                        && Files.notExists(root, LinkOption.NOFOLLOW_LINKS)) {
+                    Files.createDirectories(root);
+                } else if (!Files.isDirectory(root)) {
+                    destFile = destDirectory;
+                    destDirectory = null;
+                }
             }
 
             if (destFile != null && Files.isDirectory(resolveExtractionRoot(destFile))) {
