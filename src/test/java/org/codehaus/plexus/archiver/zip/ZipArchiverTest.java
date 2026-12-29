@@ -87,6 +87,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.codehaus.plexus.archiver.TestFiles.readString;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -102,6 +103,44 @@ class ZipArchiverTest extends BasePlexusArchiverTest {
 
     @TempDir
     private File tempDir;
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void failedUpdateRestoresOriginalArchive(boolean doubleFilePass) throws Exception {
+        File zipFile = new File(tempDir, "archive.zip");
+        ZipArchiver original = getZipArchiver(zipFile);
+        original.addFile(new File("pom.xml"), "old.xml");
+        original.createArchive();
+        byte[] contents = Files.readAllBytes(zipFile.toPath());
+
+        ZipArchiver update = getZipArchiver(zipFile);
+        update.setUpdateMode(true);
+        update.doubleFilePass = doubleFilePass;
+        Path input = Files.createFile(tempDir.toPath().resolve("new.txt"));
+        update.addFile(input.toFile(), "new.txt");
+        Files.delete(input);
+
+        assertThrows(ArchiverException.class, update::createArchive);
+        assertArrayEquals(contents, Files.readAllBytes(zipFile.toPath()));
+    }
+
+    @Test
+    void successfulUpdateRemovesTemporaryArchive() throws Exception {
+        File zipFile = new File(tempDir, "archive.zip");
+        ZipArchiver original = getZipArchiver(zipFile);
+        original.addFile(new File("pom.xml"), "old.xml");
+        original.createArchive();
+
+        ZipArchiver update = getZipArchiver(zipFile);
+        update.setUpdateMode(true);
+        update.addFile(new File("pom.xml"), "new.xml");
+        update.createArchive();
+
+        assertArrayEquals(new String[] {zipFile.getName()}, tempDir.list());
+        try (ZipFile zip = ZipFile.builder().setFile(zipFile).get()) {
+            assertNotNull(zip.getEntry("new.xml"));
+        }
+    }
 
     @Test
     void implicitPermissions() throws Exception {
