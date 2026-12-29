@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
@@ -217,6 +218,9 @@ public class DirectoryArchiver extends AbstractArchiver {
         for (int i = root.getNameCount(); i < path.getNameCount(); i++) {
             String part = path.getName(i).toString();
             if (part.equals("..")) {
+                if (Files.isRegularFile(current)) {
+                    throw new NotDirectoryException(current.toString());
+                }
                 if (current.getParent() != null) {
                     current = current.getParent();
                 }

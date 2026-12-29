@@ -19,6 +19,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.attribute.FileTime;
@@ -163,6 +164,31 @@ class DirectoryArchiverDestinationTest {
 
         assertThat(temp.resolve("x")).doesNotExist();
         assertThat(dest.resolve("a/x/y/file.txt")).hasContent("content");
+    }
+
+    @Test
+    void rejectsParentSegmentAfterRegularFile() throws Exception {
+        Files.createDirectory(dest);
+        Path parent = Files.write(dest.resolve("a"), "original".getBytes(StandardCharsets.UTF_8));
+        archiver.addFile(file, "a/../b.txt");
+
+        assertThatThrownBy(archiver::createArchive)
+                .isInstanceOf(ArchiverException.class)
+                .hasCauseInstanceOf(NotDirectoryException.class);
+        assertThat(parent).hasContent("original");
+        assertThat(dest.resolve("b.txt")).doesNotExist();
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void acceptsParentSegmentAfterLinkToDirectoryInsideDestination() throws Exception {
+        Path target = Files.createDirectories(dest.resolve("nested/dir"));
+        Files.createSymbolicLink(dest.resolve("a"), target);
+        archiver.addFile(file, "a/../b.txt");
+        archiver.createArchive();
+
+        assertThat(dest.resolve("nested/b.txt")).hasContent("content");
+        assertThat(dest.resolve("b.txt")).doesNotExist();
     }
 
     @Test
