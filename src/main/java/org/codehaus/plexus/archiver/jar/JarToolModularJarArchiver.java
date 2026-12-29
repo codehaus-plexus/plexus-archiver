@@ -47,7 +47,6 @@ import org.apache.commons.io.output.NullPrintStream;
 import org.codehaus.plexus.archiver.ArchiverException;
 import org.codehaus.plexus.archiver.util.Streams;
 import org.codehaus.plexus.archiver.zip.ConcurrentJarCreator;
-import org.codehaus.plexus.util.IOUtil;
 
 /**
  * A {@link ModularJarArchiver} implementation that uses
@@ -168,7 +167,7 @@ public class JarToolModularJarArchiver extends ModularJarArchiver {
                     entry.setTime(timeMillis);
                     out.putNextEntry(entry);
                     if (!entry.isDirectory()) {
-                        IOUtil.copy(zipFile.getInputStream(entry), out);
+                        zipFile.getInputStream(entry).transferTo(out);
                     }
                     out.closeEntry();
                 }

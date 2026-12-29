@@ -17,12 +17,12 @@
 package org.codehaus.plexus.archiver.jar;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Map;
 import java.util.Properties;
 import java.util.jar.Attributes;
 
 import org.codehaus.plexus.archiver.ArchiverException;
-import org.codehaus.plexus.util.PropertyUtils;
 
 /**
  * Not part of any public API
@@ -48,12 +48,13 @@ class JdkManifestFactory {
     }
 
     static String getArchiverVersion() {
-        try {
-            final Properties properties = PropertyUtils.loadProperties(JdkManifestFactory.class.getResourceAsStream(
-                    "/META-INF/maven/org.codehaus.plexus/plexus-archiver/pom.properties"));
-
-            return properties != null ? properties.getProperty("version") : null;
-
+        try (InputStream in = JdkManifestFactory.class.getResourceAsStream(
+                "/META-INF/maven/org.codehaus.plexus/plexus-archiver/pom.properties")) {
+            final Properties properties = new Properties();
+            if (in != null) {
+                properties.load(in);
+            }
+            return properties.getProperty("version");
         } catch (final IOException e) {
             throw new AssertionError(e);
         }
