@@ -44,7 +44,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.codehaus.plexus.archiver.util.ArchiveEntryUtils;
@@ -935,13 +934,26 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
             String entryName,
             boolean replaceLink)
             throws IOException {
-        // Files.createTempFile would leave the replacement readable by its owner only.
-        Path output = replaceLink ? destination.resolveSibling(".plexus-" + UUID.randomUUID() + ".tmp") : destination;
+        boolean file = target == null || target.isEmpty();
+        // Keep partial files private while letting the file itself inherit ordinary creation permissions.
+        // Relative symlinks need the final parent so that Windows can determine their target type.
+        Path staging = replaceLink && file ? Files.createTempDirectory(destination.getParent(), ".plexus-") : null;
+        Path output = destination;
+        if (staging != null) {
+            output = staging.resolve("entry");
+        } else if (replaceLink) {
+            output = Files.createTempFile(destination.getParent(), ".plexus-", ".tmp");
+        }
         try {
-            if (target == null || target.isEmpty()) {
+            if (file) {
                 Files.copy(contents, output, REPLACE_EXISTING);
-            } else if (!createSymlinkEntry(resolveExtractionRoot(directory), output, destination, target, entryName)) {
-                return false;
+            } else {
+                if (replaceLink) {
+                    Files.delete(output);
+                }
+                if (!createSymlinkEntry(resolveExtractionRoot(directory), output, destination, target, entryName)) {
+                    return false;
+                }
             }
             if (replaceLink) {
                 try {
@@ -958,6 +970,9 @@ public abstract class AbstractUnArchiver implements UnArchiver, FinalizerEnabled
         } finally {
             if (replaceLink) {
                 Files.deleteIfExists(output);
+                if (staging != null) {
+                    Files.delete(staging);
+                }
             }
         }
     }

@@ -1002,6 +1002,33 @@ class ExtractionPathTest {
         assertEquals(Files.getPosixFilePermissions(ordinary), Files.getPosixFilePermissions(entry));
     }
 
+    /** A replacement with no archive mode gets ordinary creation permissions. */
+    @Test
+    void usesDefaultPermissionsWithoutMode() throws Exception {
+        assumeTrue(Files.getFileStore(temp).supportsFileAttributeView("posix"));
+        Path entry = temp.resolve("entry");
+        symlink(entry, writeString(temp.resolve("target"), "original"));
+        AbstractUnArchiver extractor = new ZipUnArchiver();
+        extractor.extractFile(
+                null,
+                temp.toFile(),
+                new ByteArrayInputStream(new byte[] {1}),
+                "entry",
+                new Date(ENTRY_TIME_MILLIS),
+                false,
+                null,
+                null,
+                null);
+        assertTrue(Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS));
+        Path ordinary = Files.createFile(temp.resolve("ordinary"));
+        assertEquals(Files.getPosixFilePermissions(ordinary), Files.getPosixFilePermissions(entry));
+    }
+
+    private static void assertOwnerOnly(Path file) throws IOException {
+        assertTrue(Files.getPosixFilePermissions(file).stream()
+                .allMatch(permission -> permission.name().startsWith("OWNER_")));
+    }
+
     /** An unreadable file entry leaves the old link in place and cleans up the incomplete replacement. */
     @Test
     void preservesFinalSymlinkOnReadFailure() throws Exception {
@@ -1012,6 +1039,15 @@ class ExtractionPathTest {
         InputStream broken = new InputStream() {
             @Override
             public int read() throws IOException {
+                if (Files.getFileStore(temp).supportsFileAttributeView("posix")) {
+                    try (Stream<Path> children = Files.list(temp)) {
+                        Path staged = children.filter(
+                                        path -> path.getFileName().toString().startsWith(".plexus-"))
+                                .findFirst()
+                                .orElseThrow();
+                        assertOwnerOnly(staged);
+                    }
+                }
                 throw failure;
             }
         };

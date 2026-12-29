@@ -52,8 +52,8 @@ with either setting of the TAR traversal option:
   disabled, a symbolic-link entry keeps the existing link. A regular-file
   entry skips a link to an up-to-date regular file inside the extraction
   directory. Otherwise it fails instead of writing through the link.
-- A regular file replacing a link is written to a temporary file beside the
-  link. It gets the permissions of any other extracted file.
+- A regular file replacing a link is written inside a private temporary directory
+  beside the link. It gets the permissions of any other extracted file.
   The extractor tries an atomic move first and falls back to a regular
   replacement if the filesystem cannot replace the link atomically.
 - A directory entry accepts a final symlink to an existing directory inside
