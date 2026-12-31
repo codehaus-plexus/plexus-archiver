@@ -10,7 +10,7 @@ jobs:
       contents: write
       pull-requests: read
     steps:
-      - uses: release-drafter/release-drafter@v8.0.0
+      - uses: release-drafter/release-drafter@v8.1.0
         with:
           config-name: 'release-drafter-master.yml'
         env:
